@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roundtable</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #12161f; --card: #171c27; --border: #262d3b; --text: #e8ecf3; --muted: #8a93a6; --dim: #5b6477;
+    --green: #3fb950; --red: #f85149; --orange: #e3a03a; --purple: #a371f7; --blue: #4c8dff;
+    --green-bg: rgba(63,185,80,.14); --red-bg: rgba(248,81,73,.14); --orange-bg: rgba(227,160,58,.14); --purple-bg: rgba(163,113,247,.16); --blue-bg: rgba(76,141,255,.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* Header */
+  header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; padding: 14px 22px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .brand .logo { width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(#f778ba 0 20%, #58a6ff 0 40%, #d2a8ff 0 60%, #ffa657 0 80%, #7ee787 0); position: relative; }
+  .brand .logo::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--panel); }
+  .task { min-width: 0; }
+  .task .label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .task .title { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task a { color: var(--blue); font-size: 13px; text-decoration: none; margin-left: 8px; font-weight: 500; }
+  .head-right { display: flex; align-items: center; gap: 14px; }
+  .conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .conn.on .dot { background: var(--green); }
+  .btn { background: #1f2533; border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; font-size: 14px; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: #238636; border-color: #2ea043; font-weight: 600; }
+  .btn.danger { background: transparent; border-color: rgba(248,81,73,.5); color: #ffb3ad; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Layout: the chat is the main stage; the board is the scoreboard next to it */
+  .layout { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(460px, 46%); min-height: 0; }
+  .board { overflow-y: auto; padding: 16px 20px 40px; }
+  .chat { border-left: 1px solid var(--border); background: #0f131b; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
+  body.chat-only .layout { grid-template-columns: 1fr; }
+  body.chat-only .board { display: none; }
+  body.chat-only .chat { border-left: 0; }
+  body.chat-only .log, body.chat-only .chat-foot, body.chat-only .chat-head { width: 100%; max-width: 980px; margin: 0 auto; }
+  .seg { display: inline-flex; background: #0f131b; border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg button { background: none; border: 0; padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .seg button.on { background: #262d3b; color: var(--text); }
+
+  /* Stepper (compact) */
+  .stepper { display: flex; align-items: center; gap: 0; margin-bottom: 12px; }
+  .step { display: flex; align-items: center; gap: 6px; color: var(--dim); font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .step .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--border); font-size: 10px; }
+  .step.done { color: var(--muted); }
+  .step.done .n { background: var(--green); border-color: var(--green); color: #fff; }
+  .step.active { color: var(--text); }
+  .step.active .n { border-color: var(--blue); background: var(--blue); color: #fff; box-shadow: 0 0 0 3px var(--blue-bg); }
+  .step .sub { font-weight: 400; color: var(--muted); font-size: 11px; }
+  .step.skipped { color: var(--dim); }
+  .step.skipped .n { border-style: dashed; }
+  .bar { flex: 1; height: 2px; background: var(--border); margin: 0 6px; min-width: 8px; }
+  .step:not(.active) .sub { display: none; }
+  .log { overflow-x: hidden; }
+  .msg .tx { overflow-wrap: anywhere; }
+  .bar.done { background: var(--green); }
+
+  /* One-line summary */
+  .summary-line { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+  .summary-line b { font-size: 16px; margin-right: 3px; }
+  .summary-line .g b { color: var(--green); } .summary-line .o b { color: var(--orange); } .summary-line .p b { color: var(--purple); } .summary-line .d b { color: var(--text); }
+  .score { display: flex; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; min-width: 110px; }
+  .stat .v { font-size: 22px; font-weight: 700; line-height: 1.1; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat.green .v { color: var(--green); } .stat.orange .v { color: var(--orange); } .stat.purple .v { color: var(--purple); } .stat.dim .v { color: var(--muted); }
+
+  /* Sections */
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; display: flex; align-items: center; gap: 8px; }
+  h2 .count { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; color: var(--text); letter-spacing: 0; }
+
+  /* Item rows: collapsed by default, click to see the whole argument */
+  .items { display: grid; gap: 6px; }
+  .item { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--orange); border-radius: 10px; }
+  .item.accepted { border-left-color: var(--green); }
+  .item.deferred { border-left-color: var(--purple); }
+  .item.rejected { border-left-color: var(--red); }
+  .item.withdrawn, .item.superseded { border-left-color: var(--dim); }
+  .item.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--blue); } 100% { box-shadow: 0 0 0 3px transparent; } }
+  .item-head { width: 100%; display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 10px; align-items: center; background: none; border: 0; text-align: left; padding: 9px 12px; border-radius: 10px; }
+  .item-head:hover { background: rgba(255,255,255,.03); }
+  .item-head .t { font-weight: 600; font-size: 15px; line-height: 1.3; }
+  .item.withdrawn .item-head .t, .item.superseded .item-head .t, .item.rejected .item-head .t { color: var(--muted); }
+  .item-head .why { font-size: 12.5px; color: var(--muted); font-weight: 400; margin-top: 1px; }
+  .item-head .why .bad { color: #ff9b94; } .item-head .why .good { color: var(--green); }
+  .chev { color: var(--dim); font-size: 12px; transition: transform .15s; }
+  .item.open .chev { transform: rotate(90deg); }
+  .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; background: #232a39; border-radius: 6px; padding: 2px 6px; color: var(--muted); }
+  .pill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .pill.contested { background: var(--orange-bg); color: var(--orange); }
+  .pill.accepted { background: var(--green-bg); color: var(--green); }
+  .pill.rejected { background: var(--red-bg); color: var(--red); }
+  .pill.deferred { background: var(--purple-bg); color: var(--purple); }
+  .pill.withdrawn, .pill.superseded { background: #232a39; color: var(--muted); }
+
+  /* Seat dots: one small avatar per teammate, ringed by stance */
+  .seats { display: flex; gap: 4px; }
+  .seat { position: relative; }
+  .seat .av { width: 24px; height: 24px; font-size: 8px; border-width: 0; }
+  .seat.none .av { background: transparent; color: var(--dim); border: 1.5px dashed #3a4356; }
+  .seat.support .av { box-shadow: 0 0 0 2px var(--green); }
+  .seat.object .av { box-shadow: 0 0 0 2px var(--red); }
+  .seat.block .av { box-shadow: 0 0 0 2px var(--red), 0 0 8px 1px rgba(248,81,73,.7); }
+  .seat.conceded .av { opacity: .6; box-shadow: 0 0 0 2px var(--orange); }
+  .seat .v { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); font-size: 8px; font-weight: 800; border-radius: 3px; padding: 0 2px; line-height: 11px; }
+  .seat.changed .av { animation: pop .7s ease-out; }
+  @keyframes pop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  .vote { font-size: 10px; font-weight: 800; border-radius: 4px; padding: 0 5px; }
+  .vote.in, .seat .v.in { background: var(--green); color: #04120a; } .vote.out, .seat .v.out { background: var(--red); color: #fff; } .vote.defer, .seat .v.defer { background: var(--purple); color: #fff; }
+
+  /* Debate panel: why it ended where it did */
+  .debate { padding: 4px 14px 14px; display: grid; gap: 12px; border-top: 1px solid rgba(255,255,255,.05); }
+  .outcome { font-size: 14px; border-radius: 8px; padding: 8px 12px; background: #12161f; }
+  .outcome b { color: var(--text); }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .side h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .side.for h4 { color: var(--green); } .side.against h4 { color: var(--red); }
+  .arg { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 13.5px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.05); color: #d5dbe6; }
+  .arg:first-of-type { border-top: 0; }
+  .arg .av { width: 24px; height: 24px; font-size: 8px; }
+  .arg .who { font-size: 12px; color: var(--muted); }
+  .arg .who b { color: var(--c); }
+  .arg.moved { opacity: .6; }
+  .arg .flag { font-size: 10.5px; font-weight: 800; border-radius: 4px; padding: 0 5px; margin-left: 4px; }
+  .flag.veto { background: #b62324; color: #fff; } .flag.moved { background: var(--orange-bg); color: var(--orange); } .flag.prop { background: var(--blue-bg); color: #8db6ff; }
+  .empty-side { font-size: 13px; color: var(--dim); font-style: italic; }
+  .taken { display: grid; gap: 8px; }
+  .taken h4, .votes h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--orange); }
+  .votes h4 { color: var(--purple); }
+  .point { background: var(--orange-bg); border: 1px solid rgba(227,160,58,.3); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+  .point .because { margin-top: 4px; font-size: 12.5px; color: #cfd6e3; border-left: 2px solid var(--orange); padding-left: 8px; }
+  .votes { display: grid; gap: 6px; }
+  .vrow { display: grid; grid-template-columns: 24px auto 1fr; gap: 8px; align-items: center; font-size: 13px; color: #cfd6e3; }
+  .vrow .av { width: 24px; height: 24px; font-size: 8px; }
+
+  /* Plan */
+  .plan { background: linear-gradient(180deg, rgba(63,185,80,.10), rgba(63,185,80,.02)); border: 1px solid rgba(63,185,80,.4); border-radius: 14px; padding: 18px 20px; margin-bottom: 8px; }
+  .plan h3 { margin: 0 0 6px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .plan .summary { color: #cfd6e3; margin: 0 0 14px; }
+  .owner-row { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); }
+  .owner-row .av { width: 36px; height: 36px; font-size: 11px; }
+  .owner-row .what { font-weight: 600; }
+  .owner-row .step1 { font-size: 13px; color: var(--muted); }
+
+  /* View switch */
+  .views { display: inline-flex; background: #0f131b; border: 1px solid var(--border); border-radius: 10px; padding: 3px; margin: 0 0 16px; }
+  .views button { background: none; border: 0; padding: 6px 16px; border-radius: 8px; color: var(--muted); font-weight: 600; font-size: 14px; }
+  .views button.on { background: #262d3b; color: var(--text); }
+  .step.isgate .n { border-radius: 8px; }
+  .step.isgate.active .n { background: var(--orange); border-color: var(--orange); box-shadow: 0 0 0 4px var(--orange-bg); }
+  .step.isgate.done.no .n { background: var(--red); border-color: var(--red); }
+
+  /* Spec */
+  .gate { border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 6px 14px; align-items: center; border: 1px solid rgba(227,160,58,.5); background: linear-gradient(180deg, rgba(227,160,58,.12), rgba(227,160,58,.03)); }
+  .gate .rec { grid-column: 1 / -1; }
+  .gate.ready { border-color: rgba(63,185,80,.5); background: linear-gradient(180deg, rgba(63,185,80,.14), rgba(63,185,80,.03)); }
+  .gate.notready { border-color: rgba(248,81,73,.5); background: linear-gradient(180deg, rgba(248,81,73,.12), rgba(248,81,73,.03)); }
+  .gate .icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.06); }
+  .gate h3 { margin: 0; font-size: 17px; }
+  .gate p { margin: 2px 0 0; color: #cfd6e3; font-size: 14px; }
+  .gate .rec { margin-top: 4px; font-size: 13px; color: var(--muted); background: rgba(0,0,0,.18); border-radius: 8px; padding: 8px 10px; }
+  .gate .rec b.no { color: var(--red); } .gate .rec b.yes { color: var(--green); }
+  .gate .actions { display: flex; gap: 8px; align-items: center; }
+  .gate form { display: flex; gap: 6px; }
+  .gate input { background: #0f131b; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; width: 220px; }
+  .checks { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .check { font-size: 13px; border-radius: 8px; padding: 5px 10px; border: 1px solid var(--border); background: var(--card); display: inline-flex; gap: 6px; align-items: center; }
+  .check.ok { border-color: rgba(63,185,80,.45); color: #9be9a8; }
+  .check.bad { border-color: rgba(248,81,73,.5); color: #ffb3ad; }
+  .check.todo { color: var(--muted); border-style: dashed; }
+  .why-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; font-size: 14px; color: #cfd6e3; }
+  .why-box .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+  .reqs { display: grid; gap: 12px; }
+  .req { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+  .req.pending { border-left-color: var(--dim); border-style: dashed; border-left-style: solid; opacity: .8; }
+  .req.flash { animation: flash 1.6s ease-out; }
+  .req-top { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+  .req-top .av { width: 34px; height: 34px; font-size: 11px; }
+  .req .rid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; color: #8db6ff; }
+  .req .rt { font-weight: 600; font-size: 15px; }
+  .req .owner { font-size: 12px; color: var(--muted); }
+  .rule { font-size: 15px; background: #12161f; border-radius: 8px; padding: 9px 12px; }
+  .rule b { color: var(--orange); letter-spacing: .03em; }
+  .scen { display: grid; grid-template-columns: 112px 1fr; gap: 4px 12px; padding: 9px 0 2px; border-top: 1px solid rgba(255,255,255,.06); font-size: 13.5px; }
+  .scen .sid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--muted); padding-top: 2px; }
+  .scen .sn { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scen .gwt { grid-column: 2; display: grid; gap: 1px; color: #c6cddb; }
+  .scen .gwt span { display: grid; grid-template-columns: 52px 1fr; }
+  .scen .gwt span b { font-size: 11px; font-weight: 800; letter-spacing: .05em; padding-top: 2px; }
+  .scen .gwt .g b { color: #8db6ff; } .scen .gwt .w b { color: #d2a8ff; } .scen .gwt .t b { color: var(--green); }
+  .edge { font-size: 11px; font-weight: 800; background: var(--orange-bg); color: var(--orange); border-radius: 4px; padding: 1px 6px; }
+  .qlist { display: grid; gap: 8px; }
+  .q { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .q .kind { font-size: 11px; font-weight: 800; border-radius: 4px; padding: 2px 7px; background: var(--orange-bg); color: var(--orange); white-space: nowrap; }
+  .q .kind.cap { background: var(--red-bg); color: #ff9b94; }
+  .q small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .nongoals { display: grid; gap: 6px; }
+  .ng { display: grid; grid-template-columns: auto 1fr; gap: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
+  .ng .t { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(138,147,166,.5); }
+  .ng small { display: block; color: var(--muted); font-size: 12px; }
+  details.gherkin { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
+  details.gherkin summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  details.gherkin pre { margin: 10px 0 0; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; color: #c6cddb; }
+  .gk-kw { color: #d2a8ff; font-weight: 700; } .gk-tag { color: var(--orange); } .gk-feat { color: var(--blue); font-weight: 700; }
+  .files { font-size: 12px; color: var(--muted); margin-top: 8px; display: grid; gap: 2px; }
+  .tag.spec { background: var(--blue-bg); color: #8db6ff; }
+  .tag.scenario { background: var(--purple-bg); color: #c9a8ff; }
+  .tag.edgecase { background: var(--orange-bg); color: var(--orange); }
+  .tag.question { background: var(--red-bg); color: #ff9b94; }
+  .tag.rec { background: #262d3b; color: var(--text); }
+  .tag.lesson { background: rgba(188,140,255,.15); color: #d2a8ff; }
+  .tag.hold { background: #262d3b; color: var(--muted); }
+  .lessons { border: 1px solid rgba(188,140,255,.4); background: linear-gradient(180deg, rgba(188,140,255,.10), rgba(188,140,255,.02)); border-radius: 14px; padding: 14px 18px; margin-bottom: 8px; }
+  .lessons h3 { margin: 0 0 8px; font-size: 15px; }
+  .lessons .l { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; font-size: 13.5px; }
+  .lessons small { color: var(--muted); }
+  .heard { margin-top: 4px; font-size: 12.5px; color: #cfd6e3; border-left: 2px solid #d2a8ff; padding-left: 8px; }
+  .reflecting { color: #d2a8ff; font-weight: 600; }
+  .gwt-inline b { font-size: 11px; font-weight: 800; color: var(--muted); }
+
+  /* Avatars */
+  .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #0b0e14; background: var(--c); flex: none; position: relative; }
+
+  /* Squads and team design */
+  .squads { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
+  .squad-card { text-align: left; background: #0f131b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+  .squad-card:hover { border-color: var(--muted); }
+  .squad-card.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .squad-card .sl { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .squad-card .sd { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .squad-card .avs { display: flex; gap: 3px; }
+  .squad-card .avs .av { width: 22px; height: 22px; font-size: 7px; }
+  .hero h3 { margin: 22px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .team-ask { display: flex; gap: 8px; margin-top: 10px; }
+  .team-ask input { flex: 1; background: #0f131b; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 14px; }
+  .teamcard { max-width: 760px; margin: 20px auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+  .teamcard h1 { margin: 0 0 4px; font-size: 21px; }
+  .teamcard .ask { color: var(--muted); margin: 0 0 16px; font-style: italic; }
+  .member-row { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); animation: slidein .4s ease-out; }
+  .member-row .av { width: 40px; height: 40px; font-size: 11px; }
+  .member-row .nm { font-weight: 700; } .member-row .nm small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .member-row .gl { font-size: 13px; color: #cfd6e3; }
+  .member-row .tags { display: flex; gap: 4px; }
+  .mtag { font-size: 11px; font-weight: 800; border-radius: 4px; padding: 1px 6px; background: #232a39; color: var(--muted); }
+  .mtag.veto { background: var(--red-bg); color: #ff9b94; } .mtag.new { background: var(--blue-bg); color: #8db6ff; }
+  @keyframes slidein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .thinking { color: var(--muted); font-size: 14px; padding: 12px 0 0; }
+  .thinking::after { content: "…"; }
+
+  /* Empty / start */
+  .hero { max-width: 640px; margin: 40px auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; }
+  .hero h1 { margin: 0 0 6px; font-size: 24px; }
+  .hero p { color: var(--muted); margin: 0 0 18px; }
+  .tabs { display: inline-flex; background: #0f131b; border: 1px solid var(--border); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
+  .tabs button { background: none; border: 0; padding: 6px 14px; border-radius: 8px; color: var(--muted); font-weight: 600; }
+  .tabs button.on { background: #262d3b; color: var(--text); }
+  .start-row { display: flex; gap: 8px; }
+  .start-row input { flex: 1; background: #0f131b; border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; font-size: 16px; }
+  .examples { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); align-items: center; }
+  .examples button { background: #1f2533; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .team-strip { display: flex; gap: 16px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .team-strip .member { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .team-strip .member small { display: block; color: var(--muted); }
+  .offline { color: var(--muted); text-align: center; margin-top: 60px; }
+
+  /* Chat */
+  .chat-head { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--panel); }
+  .chat-head .squad { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .chat-head b { font-size: 14px; }
+  .chat-head .who { display: flex; }
+  .chat-head .who .av { width: 24px; height: 24px; font-size: 8px; border: 2px solid var(--panel); margin-left: -6px; }
+  .log { overflow-y: auto; padding: 14px 18px; display: grid; align-content: start; gap: 4px; }
+  .msg { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 8px 8px; border-radius: 10px; }
+  .msg:hover { background: rgba(255,255,255,.025); }
+  .msg .av { width: 36px; height: 36px; font-size: 11px; }
+  .msg .hd { font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+  .msg .hd .role { font-size: 12px; color: var(--dim); }
+  .msg .hd b { color: var(--c); }
+  .msg .hd time { font-size: 11px; color: var(--dim); }
+  .msg .tx { font-size: 15.5px; line-height: 1.5; color: #eef1f6; word-break: break-word; }
+  .msg.me { background: rgba(76,141,255,.08); }
+  .msg.cont { padding-top: 0; }
+  .msg.cont .av, .msg.cont .hd { visibility: hidden; height: 0; }
+  .tag { font-size: 11px; font-weight: 800; border-radius: 4px; padding: 1px 6px; margin-right: 4px; vertical-align: 1px; }
+  .tag.propose { background: var(--blue-bg); color: #8db6ff; }
+  .tag.support { background: var(--green-bg); color: var(--green); }
+  .tag.object { background: var(--red-bg); color: var(--red); }
+  .tag.block { background: var(--red); color: #fff; }
+  .tag.concede { background: var(--orange-bg); color: var(--orange); }
+  .tag.vote { background: var(--purple-bg); color: #c9a8ff; }
+  .chip { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; background: #232a39; border: 0; border-radius: 4px; padding: 1px 5px; color: var(--text); margin-right: 4px; }
+  .chip:hover { background: var(--blue); }
+  .sys { text-align: center; font-size: 12px; color: var(--dim); padding: 4px 10px; }
+  .sys.joinpart { display: none; }
+  .sys.event { color: var(--muted); font-size: 13px; }
+  .sys .pill { font-size: 11px; padding: 1px 8px; }
+  .divider { display: flex; align-items: center; gap: 10px; color: var(--blue); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin: 10px 0 4px; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .decision { background: var(--green-bg); border: 1px solid rgba(63,185,80,.4); border-radius: 10px; padding: 12px 14px; font-size: 15.5px; line-height: 1.5; margin: 8px 0; }
+  .chat-foot { border-top: 1px solid var(--border); padding: 10px 12px; display: grid; gap: 8px; }
+  .chat-foot form { display: flex; gap: 8px; }
+  .chat-foot input { flex: 1; background: #0b0e14; border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; font-size: 15px; }
+  .chat-foot { background: var(--panel); }
+  .chat-foot .row { display: flex; gap: 8px; }
+  .chat-foot .row .btn { font-size: 13px; padding: 5px 10px; }
+  a { color: var(--blue); }
+
+  @media (max-width: 1280px) { .layout { grid-template-columns: minmax(340px, 1fr) minmax(400px, 50%); } .sides { grid-template-columns: 1fr; } }
+  @media (max-width: 980px) { .item-head { grid-template-columns: auto 1fr auto; } .item-head .seats { display: none; } .gate { grid-template-columns: 1fr; } .scen { grid-template-columns: 1fr; } .scen .gwt { grid-column: 1; } }
+  @media (max-width: 820px) { body { overflow: auto; } .layout { grid-template-columns: 1fr; } .chat { border-left: 0; border-top: 1px solid var(--border); height: 70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo" aria-hidden="true"></div>Roundtable</div>
+  <div class="task" id="task"><div class="label">Task</div><div class="title">Waiting for a task</div></div>
+  <div class="head-right">
+    <div class="seg" role="tablist" aria-label="Layout"><button id="lay-both" class="on">Board + chat</button><button id="lay-chat">Chat only</button></div>
+    <button class="btn" id="new-task" hidden>New task</button>
+    <span class="conn" id="conn"><span class="dot"></span><span id="conntext">connecting</span></span>
+  </div>
+</header>
+
+<div class="layout">
+  <main class="board" id="board" aria-live="polite"></main>
+  <section class="chat" aria-label="Channel">
+    <div class="chat-head"><div><b id="chan">#roundtable</b><span class="squad" id="squadlabel"></span></div><div class="who" id="who"></div></div>
+    <div class="log" id="log" role="log"></div>
+    <div class="chat-foot">
+      <form id="form" autocomplete="off">
+        <input id="input" placeholder="Talk to the team, or ask: create a team with a data engineer, a lawyer and a skeptical CFO" aria-label="Message">
+        <button class="btn" type="submit">Send</button>
+      </form>
+      <div class="row">
+        <button class="btn danger" id="stop">Stop debate and vote</button>
+        <button class="btn" id="publish">Post decision to issue</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const BOTS = {
+  PMBot: { short: "PM", color: "#f778ba", role: "Product" },
+  APIBot: { short: "API", color: "#58a6ff", role: "Backend" },
+  UIBot: { short: "UI", color: "#d2a8ff", role: "Frontend" },
+  QABot: { short: "QA", color: "#ffa657", role: "Quality" },
+  ReviewBot: { short: "RV", color: "#7ee787", role: "Review" },
+  MediatorBot: { short: "MD", color: "#c9d1d9", role: "Moderator" },
+};
+const STATUS = {
+  contested: "Debating", accepted: "In the MVP", rejected: "Rejected", withdrawn: "Withdrawn", superseded: "Replaced", deferred: "Later",
+};
+const BADGE = { support: "✓", object: "✕", block: "⛔", conceded: "↺", none: "" };
+const SEAT_TIP = { support: "supports", object: "objects", block: "blocks (veto)", conceded: "changed their mind", none: "no position yet" };
+
+let me = "", state = null, prev = new Map(), activeTab = "task", lastNick = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const base = (n) => n.replace(/_+$/, "").replace(/_rt$/, "");
+// Avatars come from the active squad (state.members) and the squad catalog, with built-in fallbacks.
+const people = {};
+function learn(list) { for (const m of list ?? []) people[m.nick] = { ...people[m.nick], ...Object.fromEntries(Object.entries({ short: m.short, color: m.color, role: m.role }).filter(([, v]) => v)) }; }
+function color(n) {
+  const b = people[base(n)] ?? BOTS[base(n)];
+  if (b?.color) return b.color;
+  let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsl(${h % 360} 65% 68%)`;
+}
+const short = (n) => people[base(n)]?.short ?? BOTS[base(n)]?.short ?? n.replace(/Bot$/, "").slice(0, 3).toUpperCase();
+const av = (n, cls = "") => `<div class="av ${cls}" style="--c:${color(n)}" title="${esc(n)}">${esc(short(n))}</div>`;
+const strip = (s) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d\x1f]/g, "");
+const linkify = (h) => h.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+const chips = (h) => h.replace(/\b(I\d+)\b/g, '<button class="chip" data-item="$1">$1</button>').replace(/\b(\d{3}-FR-\d{3})\b/g, '<button class="chip" data-req="$1">$1</button>');
+const gwt = (h) => h.replace(/\b(GIVEN|WHEN|THEN)\b/g, '<b>$1</b>');
+
+/* ---------- Board ---------- */
+function stepper(s) {
+  const order = ["opening", "debate", "vote", "decision", "spec"];
+  const decided = s.spec?.gate?.decision;
+  const hasSpec = !!s.spec;
+  const at = s.phase === "done" ? (hasSpec && !decided ? 5 : 6) : order.indexOf(s.phase);
+  const voted = s.items.some((i) => Object.keys(i.votes).length);
+  const labels = [
+    ["Opening", "everyone weighs in"],
+    ["Debate", s.phase === "debate" ? `round ${s.round} of ${s.maxRounds}` : `up to ${s.maxRounds} round${s.maxRounds === 1 ? "" : "s"}`],
+    ["Vote", at > 2 && !voted ? "not needed" : "only if contested"],
+    ["Decision", "owners assigned"],
+    ["Spec", "OpenSpec + Gherkin"],
+    ["Ready to build", decided ? `${decided.value} · ${decided.by}` : "a person decides"],
+  ];
+  return `<div class="stepper">${labels.map(([t, sub], i) => {
+    const skipped = (i === 2 && at > 2 && !voted) || (i >= 4 && s.phase === "done" && !hasSpec);
+    const gate = i === 5;
+    let cls = skipped ? "skipped" : i < at ? "done" : i === at ? "active" : "";
+    if (gate) cls += " isgate" + (decided?.value === "not ready" ? " no" : "");
+    const n = skipped ? "–" : gate ? (decided ? (decided.value === "ready" ? "✓" : "✕") : "👤") : i < at ? "✓" : i + 1;
+    const bar = i < labels.length - 1 ? `<div class="bar ${i < at ? "done" : ""}"></div>` : "";
+    return `<div class="step ${cls}"><span class="n">${n}</span><span>${t}<br><span class="sub">${esc(sub)}</span></span></div>${bar}`;
+  }).join("")}</div>`;
+}
+
+function seats(item, members, oldItem) {
+  return `<span class="seats">${members.map((m) => {
+    const st = item.stances[m.nick] ?? "none";
+    const changed = oldItem && oldItem.stances[m.nick] !== st ? "changed" : "";
+    const v = item.votes[m.nick];
+    const tip = `${m.nick} ${SEAT_TIP[st]}${v ? `, voted ${v === "defer" ? "later" : v}` : ""}`;
+    return `<span class="seat ${st} ${changed}" title="${esc(tip)}">${av(m.nick)}${v ? `<span class="v ${v}">${v === "defer" ? "LTR" : v.toUpperCase()}</span>` : ""}</span>`;
+  }).join("")}</span>`;
+}
+
+const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+const tally = (item) => { const t = { in: 0, out: 0, defer: 0 }; Object.values(item.votes).forEach((v) => t[v]++); return t; };
+
+/** Where an item stands, in one plain sentence. */
+function whyLine(item, s) {
+  const voted = Object.keys(item.votes).length > 0;
+  const t = tally(item);
+  const blockers = s.members.filter((m) => item.stances[m.nick] === "block").map((m) => m.nick);
+  const quit = item.history.find((h) => h.kind === "concede" && h.by === item.proposer);
+  switch (item.status) {
+    case "accepted": return voted ? `<span class="good">Voted in, ${t.in} to ${t.out}</span>` : `<span class="good">Agreed: ${item.support} for, nobody against</span>`;
+    case "withdrawn": return `${esc(item.proposer)} withdrew it${quit ? `: “${esc(clip(quit.text, 110))}”` : ""}`;
+    case "superseded": return `Replaced by the smaller alternative ${item.replacedBy ?? ""}`;
+    case "rejected": return voted ? `<span class="bad">Voted out, ${t.out} to ${t.in}</span>` : `<span class="bad">${item.object} against, ${item.support} for</span>`;
+    case "deferred": return blockers.length && t.in >= s.majority ? `<span class="bad">⛔ ${blockers.join(", ")}'s veto held it back</span>` : `No majority in the vote: ${t.in} in, ${t.out} out, ${t.defer} later`;
+  }
+  if (s.phase === "vote" || voted) return `Voting: ${t.in} in · ${t.out} out · ${t.defer} later · needs ${s.majority} in`;
+  if (blockers.length) return `${item.support} for · <span class="bad">⛔ vetoed by ${blockers.join(", ")}</span>`;
+  if (item.object) return `${item.support} for · <span class="bad">${item.object} against</span> · needs ${s.majority} for and no objections`;
+  return `${item.support} of ${s.majority} backers · ${s.majority - item.support} more and it's in`;
+}
+
+const SIDE = { propose: "for", support: "for", object: "against" };
+
+/** What a reflection weighed: "heard <from>: <point>". */
+const heard = (x) => x.learned ? `<div class="heard">Weighed ${x.learned.from ? `<b style="color:${color(x.learned.from)}">${esc(x.learned.from)}</b>'s point` : "a point"}: “${chips(esc(x.learned.text))}”</div>` : "";
+
+/** The full argument for one item: both sides, who changed their mind and why, and the vote. */
+function debatePanel(item, s) {
+  const h = item.history;
+  // An argument is "moved" when its author later conceded or argued the other side on this item.
+  const movedAt = h.map((x, i) => SIDE[x.kind] && h.slice(i + 1).some((y) => y.by === x.by && (y.kind === "concede" || (SIDE[y.kind] && SIDE[y.kind] !== SIDE[x.kind]))));
+  const lastObject = new Map(); h.forEach((x, i) => { if (x.kind === "object") lastObject.set(x.by, i); });
+  const arg = (x, i) => {
+    const flags = [
+      x.kind === "propose" ? `<span class="flag prop">proposed it</span>` : "",
+      x.kind === "object" && item.stances[x.by] === "block" && lastObject.get(x.by) === i ? `<span class="flag veto">⛔ veto</span>` : "",
+      movedAt[i] ? `<span class="flag moved">↺ later changed mind</span>` : "",
+    ].join("");
+    return `<div class="arg ${movedAt[i] ? "moved" : ""}" style="--c:${color(x.by)}">${av(x.by)}<div><div class="who"><b>${esc(x.by)}</b> · round ${x.round}${x.learned ? ` · <span class="reflecting">after reflecting</span>` : ""}${flags}</div>${chips(esc(x.text))}${heard(x)}</div></div>`;
+  };
+  const side = (name) => {
+    const rows = h.map((x, i) => (SIDE[x.kind] === name ? arg(x, i) : "")).join("");
+    return `<div class="side ${name}"><h4>${name === "for" ? "✓ For" : "✕ Against"}</h4>${rows || `<div class="empty-side">${name === "for" ? "Nobody argued for it." : "Nobody argued against it."}</div>`}</div>`;
+  };
+
+  // Points taken: each change of mind, with the argument that most likely caused it.
+  const points = [];
+  h.forEach((c, j) => {
+    const before = h.slice(0, j).filter((x) => x.by === c.by && SIDE[x.kind]).at(-1);
+    const flipped = SIDE[c.kind] && before && SIDE[before.kind] !== SIDE[c.kind];
+    if (c.kind !== "concede" && !flipped) return;
+    const was = before ? SIDE[before.kind] : c.by === item.proposer ? "for" : "against";
+    const named = s.members.map((m) => m.nick).filter((n) => n !== c.by && new RegExp(`\\b${n}\\b`, "i").test(c.text));
+    const opposite = h.slice(0, j).filter((x) => x.by !== c.by && SIDE[x.kind] && SIDE[x.kind] !== was);
+    const cause = opposite.filter((x) => named.includes(x.by)).at(-1) ?? opposite.at(-1);
+    const what = c.kind === "concede" ? (c.by === item.proposer ? "withdrew the proposal" : "dropped the objection") : `switched to ${SIDE[c.kind]}`;
+    const because = c.learned
+      ? `<div class="because">Point taken from <b style="color:${color(c.learned.from ?? c.by)}">${esc(c.learned.from ?? "a teammate")}</b>, in ${esc(c.by)}'s words: “${chips(esc(c.learned.text))}”</div>`
+      : cause ? `<div class="because">Point taken from <b style="color:${color(cause.by)}">${esc(cause.by)}</b>: “${chips(esc(clip(cause.text, 220)))}”</div>` : "";
+    points.push(`<div class="point"><b style="color:${color(c.by)}">${esc(c.by)}</b> ${what} (round ${c.round}${c.learned ? ", after reflecting" : ""}): “${chips(esc(c.text))}”${because}</div>`);
+  });
+  const holds = h.filter((x) => x.kind === "hold").map((x) => `<div class="point"><b style="color:${color(x.by)}">${esc(x.by)}</b> held their position (round ${x.round}): “${chips(esc(x.text))}”${heard(x)}</div>`);
+  const votes = h.filter((x) => x.kind === "vote");
+  const outcome = `<div class="outcome"><b>${item.status === "contested" && s.phase === "vote" ? "Voting" : STATUS[item.status]}</b> · ${whyLine(item, s)}${item.replaces ? ` · a smaller alternative to <button class="chip" data-item="${item.replaces}">${item.replaces}</button>` : ""}</div>`;
+  return `<div class="debate">${outcome}
+    <div class="sides">${side("for")}${side("against")}</div>
+    ${points.length ? `<div class="taken"><h4>↺ Points taken</h4>${points.join("")}</div>` : ""}
+    ${holds.length ? `<div class="taken"><h4 style="color:var(--muted)">⚖ Weighed and held</h4>${holds.join("")}</div>` : ""}
+    ${votes.length ? `<div class="votes"><h4>Vote</h4>${votes.map((v) => `<div class="vrow">${av(v.by)}<span class="vote ${v.choice ?? ""}">${v.choice === "defer" ? "LATER" : (v.choice ?? "?").toUpperCase()}</span><span><b style="color:${color(v.by)}">${esc(v.by)}</b>: ${esc(v.text)}</span></div>`).join("")}</div>` : ""}
+  </div>`;
+}
+
+const openItems = new Set();
+function itemRow(item, s, flash) {
+  const open = openItems.has(item.id);
+  const pill = item.status === "contested" && s.phase === "vote" ? "Voting" : STATUS[item.status];
+  return `<article class="item ${item.status} ${open ? "open" : ""} ${flash ? "flash" : ""}" id="card-${item.id}">
+    <button class="item-head" data-toggle="${item.id}" aria-expanded="${open}" title="Click to see the whole argument"><span class="id">${item.id}</span><span><span class="t" style="display:block">${esc(item.title)}</span><span class="why" style="display:block">${whyLine(item, s)}</span></span>${seats(item, s.members, prev.get(item.id))}<span class="pill ${item.status}">${pill}</span><span class="chev">▶</span></button>
+    ${open ? debatePanel(item, s) : ""}
+  </article>`;
+}
+
+function lessonsCard(s) {
+  if (!s.lessons?.length) return "";
+  const rows = s.lessons.map((l) => `<div class="l">${av(l.nick)}<div><b style="color:${color(l.nick)}">${esc(l.nick)}</b> ${esc(l.text)}<br><small>${l.source === "gate" ? "taught by a person at the Ready to build gate" : "own retro"}${l.merged ? ` · confirmed again (seen ${l.seen} times)` : ""}</small></div></div>`).join("");
+  return `<section class="lessons"><h3>🧠 What the team learned</h3>${rows}<small>Kept for the next debate. Review with !lessons, drop with !forget &lt;nick&gt; [n|all].</small></section>`;
+}
+
+function plan(s) {
+  if (!s.assignments.length && !s.summary) return "";
+  const rows = s.assignments.map((a) => `<div class="owner-row">${av(a.owner)}<div><div class="what"><span class="id">${a.item}</span> ${esc(a.title)} <span style="color:var(--muted);font-weight:400">→ ${esc(a.owner)}</span></div><div class="step1">${esc(a.firstStep)}</div></div></div>`).join("");
+  return `<section class="plan"><h3>✅ The plan</h3>${s.summary ? `<p class="summary">${esc(s.summary)}</p>` : ""}${rows}</section>`;
+}
+
+/* ---------- Spec view ---------- */
+let prevReqs = new Map(), notReadyOpen = false;
+const modal = (t) => esc(t).replace(/\b(MUST|SHALL)\b/g, "<b>$1</b>");
+
+function gateBox(s, sp) {
+  const d = sp.gate.decision, r = sp.gate.recommendation;
+  const writing = s.phase === "spec" || !sp.validation;
+  const rec = r ? `<div class="rec">${esc(r.by)} recommends <b class="${r.value === "ready" ? "yes" : "no"}">${r.value === "ready" ? "READY" : "NOT READY"}</b>: ${esc(r.reasons)}</div>` : "";
+  if (d) {
+    const ok = d.value === "ready";
+    return `<section class="gate ${ok ? "ready" : "notready"}"><div class="icon">${ok ? "✅" : "⛔"}</div><div><h3>${ok ? "Ready to build" : "Not ready to build"}</h3><p>Decided by <b>${esc(d.by)}</b>: ${esc(d.reason)}</p></div><div class="actions"><button class="btn" data-gate="reopen">Change decision</button></div>${rec}</section>`;
+  }
+  if (writing) {
+    return `<section class="gate"><div class="icon">✍️</div><div><h3>The team is writing the spec</h3><p>Owners draft requirements and scenarios, QABot adds edge cases, ReviewBot checks readiness. Then it's your call.</p></div><div></div>${rec}</section>`;
+  }
+  const actions = notReadyOpen
+    ? `<form id="notready-form"><input id="notready-input" placeholder="What blocks it?" aria-label="What blocks it"><button class="btn danger" type="submit">Not ready</button><button class="btn" type="button" data-gate="cancel">Cancel</button></form>`
+    : `<button class="btn primary" data-gate="ready">Ready to build</button><button class="btn danger" data-gate="not">Not ready…</button>`;
+  return `<section class="gate"><div class="icon">👤</div><div><h3>Is this ready to build?</h3><p>The agents drafted it. Only a person can open this gate.</p></div><div class="actions">${actions}</div>${rec}</section>`;
+}
+
+function checksRow(sp) {
+  const v = sp.validation;
+  if (!v) return `<div class="checks"><span class="check todo">○ openspec validate --strict</span><span class="check todo">○ Gherkin parses</span><span class="check todo">○ behavior proven by tests</span></div>`;
+  return `<div class="checks">
+    <span class="check ${v.openspec.ok ? "ok" : "bad"}" title="${esc(v.openspec.output)}">${v.openspec.ok ? "✓" : "✕"} openspec validate --strict</span>
+    <span class="check ${v.gherkin.ok ? "ok" : "bad"}" title="${esc(v.gherkin.error ?? "")}">${v.gherkin.ok ? "✓" : "✕"} Gherkin parses · ${v.gherkin.scenarios} scenarios</span>
+    <span class="check todo" title="Structure is checked; behavior isn't. Nothing runs green until someone writes step definitions and code.">○ behavior not proven yet: no step definitions</span>
+  </div>`;
+}
+
+function reqCard(r, flash) {
+  const pending = !r.text;
+  const scen = r.scenarios.map((x) => `<div class="scen"><span class="sid">${esc(x.id)}</span><span class="sn">${esc(x.name)}${x.edge ? `<span class="edge">EDGE CASE · ${esc(x.by)}</span>` : ""}</span>
+      <span class="gwt"><span class="g"><b>GIVEN</b>${esc(x.given)}</span><span class="w"><b>WHEN</b>${esc(x.when)}</span><span class="t"><b>THEN</b>${esc(x.then)}</span></span></div>`).join("");
+  return `<article class="req ${pending ? "pending" : ""} ${flash ? "flash" : ""}" id="req-${r.id}">
+    <div class="req-top">${av(r.owner)}<div><div><span class="rid">${esc(r.id)}</span> <span class="rt">${esc(r.title)}</span></div><div class="owner">${esc(r.owner)} · from <button class="chip" data-item="${r.item}">${r.item}</button></div></div>
+      <span class="pill ${pending ? "withdrawn" : "accepted"}">${pending ? "drafting…" : `${r.scenarios.length} scenario${r.scenarios.length === 1 ? "" : "s"}`}</span></div>
+    ${pending ? `<div class="rule" style="color:var(--muted)">Waiting for ${esc(r.owner)} to write the rule and its scenarios.</div>` : `<div class="rule">${modal(r.text)}</div>${scen}`}
+  </article>`;
+}
+
+function gherkin(text) {
+  return esc(text).split("\n").map((l) => {
+    if (/^\s*@/.test(l)) return `<span class="gk-tag">${l}</span>`;
+    if (/^\s*Feature:/.test(l)) return l.replace(/Feature:/, '<span class="gk-feat">Feature:</span>');
+    return l.replace(/^(\s*)(Scenario:|Given|When|Then|And)/, '$1<span class="gk-kw">$2</span>');
+  }).join("\n");
+}
+
+function specView(s) {
+  const sp = s.spec;
+  const flashes = new Set(sp.requirements.filter((r) => { const o = prevReqs.get(r.id); return prevReqs.size && (!o || JSON.stringify(o) !== JSON.stringify(r)); }).map((r) => r.id));
+  prevReqs = new Map(sp.requirements.map((r) => [r.id, r]));
+  const scen = sp.requirements.reduce((n, r) => n + r.scenarios.length, 0);
+  const edges = sp.requirements.reduce((n, r) => n + r.scenarios.filter((x) => x.edge).length, 0);
+  const stats = `<div class="score">
+    <div class="stat green"><div class="v">${sp.requirements.filter((r) => r.text).length}/${sp.requirements.length}</div><div class="k">requirements written</div></div>
+    <div class="stat purple"><div class="v">${scen}</div><div class="k">scenarios</div></div>
+    <div class="stat orange"><div class="v">${edges}</div><div class="k">edge cases from QA</div></div>
+    <div class="stat dim"><div class="v">${sp.questions.length}</div><div class="k">open questions</div></div>
+  </div>`;
+  const qs = sp.questions.length ? `<h2>Open questions<span class="count">${sp.questions.length}</span></h2><div class="qlist">${sp.questions.map((q) => `<div class="q"><span class="kind ${q.kind === "capability" ? "cap" : ""}">${q.kind === "capability" ? "UNCONFIRMED" : "QUESTION"}</span><div>${esc(q.text)}<small>raised by ${esc(q.by)} · who can confirm: ${esc(q.confirmer)}</small></div></div>`).join("")}</div>` : "";
+  const ng = sp.nonGoals.length ? `<h2>Non-goals: what the debate dropped<span class="count">${sp.nonGoals.length}</span></h2><div class="nongoals">${sp.nonGoals.map((n) => `<div class="ng"><button class="chip" data-item="${n.item}">${n.item}</button><div><span class="t">${esc(n.title)}</span><small>${esc(n.why)}</small></div></div>`).join("")}</div>` : "";
+  const files = sp.files.length ? `<div class="files">${sp.files.map((f) => `<span class="mono">${esc(f.replace(/^.*?[\\/]runs[\\/]/, "runs/").replace(/\\/g, "/"))}</span>`).join("")}</div>` : "";
+  return gateBox(s, sp) + checksRow(sp) + stats +
+    `<div class="why-box"><div class="k">Proposal · ${esc(sp.change)}</div>${esc(s.summary || sp.why)}</div>` +
+    `<h2>Requirements and scenarios<span class="count">${sp.requirements.length}</span></h2><div class="reqs">${sp.requirements.map((r) => reqCard(r, flashes.has(r.id))).join("")}</div>` +
+    qs + ng +
+    (sp.requirements.some((r) => r.text) ? `<details class="gherkin"><summary>Gherkin feature · features/${esc(sp.capability)}.feature</summary><pre>${gherkin(sp.feature)}</pre></details>` : "") + files;
+}
+
+/* ---------- Squads ---------- */
+let catalog = null, chosenSquad = null, catalogFor = "";
+async function loadCatalog() {
+  try {
+    catalog = await (await fetch("/api/squads")).json();
+    learn(catalog.agents);
+    for (const sq of Object.values(catalog.squads)) learn(sq.team);
+    renderBoard();
+  } catch { /* client server is older or offline; the hero still works */ }
+}
+
+function squadCards(s) {
+  if (!catalog) return `<div class="thinking">Loading squads</div>`;
+  const active = chosenSquad ?? s?.squad?.name ?? catalog.defaultSquad;
+  return `<div class="squads">${Object.entries(catalog.squads).map(([name, sq]) => {
+    const n = sq.team.length;
+    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source ? `<span class="mtag new">from ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
+  }).join("")}</div>
+  <form class="team-ask" id="repo-ask"><input id="repo-input" placeholder="owner/repo: seat a repository's own .github/agents" aria-label="Load a squad from a repository"><button class="btn" type="submit">Load repo team</button></form>`;
+}
+
+function memberRow(m) {
+  return `<div class="member-row">${av(m.nick)}<div><div class="nm">${esc(m.nick)}<small>${esc(m.role)}</small></div><div class="gl">${esc(m.goal)}</div></div><div class="tags">${m.veto ? `<span class="mtag veto">⛔ veto</span>` : ""}${m.duty ? `<span class="mtag">${m.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}${m.isNew ? `<span class="mtag new">new agent</span>` : m.brief ? `<span class="mtag new" title="Squad-specific behavior on top of the shared profile">custom brief</span>` : ""}</div></div>`;
+}
+
+function teamCard(t, designing) {
+  learn(t.members);
+  return `<div class="teamcard">
+    <h1>${designing ? "Copilot is building your team" : `Your team: ${esc(t.label ?? "")}`}</h1>
+    <p class="ask">“${esc(t.request)}” · asked by ${esc(t.requestedBy)}</p>
+    ${!designing && t.description ? `<p>${esc(t.description)}</p>` : ""}
+    ${t.members.map(memberRow).join("")}
+    ${designing ? `<div class="thinking">${t.members.length ? "Adding the next member" : "Choosing roles and writing personas"}</div>` : ""}
+    ${t.error ? `<p class="bad" style="color:#ff9b94">${esc(t.error)}</p>` : ""}
+  </div>`;
+}
+
+function hero(s) {
+  const isIssue = activeTab === "issue";
+  const fresh = s?.team?.squad && s.team.squad === s.squad?.name && !s.task ? teamCard(s.team, false) : "";
+  return `${fresh}<div class="hero">
+    <h1>Give the team a task</h1>
+    <p>The squad will argue about scope, change their minds, and agree on an MVP with owners. Watch and heckle in the chat.</p>
+    <div class="tabs" role="tablist"><button data-tab="task" class="${isIssue ? "" : "on"}">Describe an idea</button><button data-tab="issue" class="${isIssue ? "on" : ""}">Use a GitHub issue</button></div>
+    <form class="start-row" id="start"><input id="start-input" placeholder="${isIssue ? "owner/repo#123 or issue URL" : "What should we build?"}" aria-label="Task"><button class="btn primary" type="submit">Start debate</button></form>
+    <div class="examples">Try: ${(isIssue ? ["cli/cli#15211"] : ["Build a habit tracker app", "A team lunch poll for the office", "Book meeting rooms"]).map((e) => `<button data-example="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+    <h3>Who's at the table</h3>
+    ${squadCards(s)}
+    <h3>Or ask Copilot for a new team</h3>
+    <form class="team-ask" id="team-ask"><input id="team-input" placeholder="a data engineer, a privacy lawyer and a skeptical CFO who demands numbers" aria-label="Describe a team"><button class="btn" type="submit">Build team</button></form>
+  </div>`;
+}
+
+let showHero = false, view = "debate", autoSpecFor = null;
+function renderBoard() {
+  const s = state;
+  const board = $("board");
+  const running = s && ["team", "opening", "debate", "vote", "decision", "spec"].includes(s.phase);
+  $("new-task").hidden = !s || !s.task || running;
+  $("stop").disabled = !running || ["team", "decision", "spec"].includes(s.phase);
+  $("publish").disabled = !(s && s.phase === "done" && s.task?.url);
+  if (!s) {
+    board.innerHTML = `<div class="offline">The orchestrator isn't running. Start it with <span class="mono">npm start</span>; you can still chat in the channel.</div>`;
+    return;
+  }
+  learn(s.members);
+  $("squadlabel").textContent = s.squad ? `· ${s.squad.label}` : "";
+  const squadKey = `${s.squad?.name}|${s.team?.squad ?? ""}`;
+  if (squadKey !== catalogFor) { catalogFor = squadKey; chosenSquad = null; loadCatalog(); }
+  const gateDone = s.spec?.gate?.decision;
+  const label = s.phase === "team" ? "Building a team" : !s.task ? "Task" : s.phase === "spec" ? "Writing the spec" : s.phase === "done" ? (s.spec && !gateDone ? "Waiting for your Ready to build call" : "Decided") : "Debating";
+  $("task").innerHTML = `<div class="label">${label}</div><div class="title">${s.phase === "team" ? esc(s.team?.request ?? "") : s.task ? esc(s.task.title) : "Waiting for a task"}${s.task?.url ? `<a href="${esc(s.task.url)}" target="_blank" rel="noopener">${esc(s.task.ref)} ↗</a>` : ""}</div>`;
+  if (s.phase === "team" && s.team) { board.innerHTML = teamCard(s.team, true); return; }
+  if (!s.task || s.phase === "idle" || showHero) {
+    const typed = [$("start-input")?.value, $("team-input")?.value];
+    board.innerHTML = hero(s);
+    if (typed[0]) $("start-input").value = typed[0];
+    if (typed[1]) $("team-input").value = typed[1];
+    return;
+  }
+  if (s.spec && autoSpecFor !== s.task.title) { autoSpecFor = s.task.title; view = "spec"; }
+  if (!s.spec) view = "debate";
+  const typed = $("notready-input")?.value;
+  const switcher = s.spec ? `<div class="views" role="tablist"><button data-view="spec" class="${view === "spec" ? "on" : ""}">Spec</button><button data-view="debate" class="${view === "debate" ? "on" : ""}">How we decided</button></div>` : "";
+  if (s.spec && view === "spec") {
+    board.innerHTML = stepper(s) + switcher + lessonsCard(s) + specView(s);
+    if (typed !== undefined && $("notready-input")) { $("notready-input").value = typed; $("notready-input").focus(); }
+    return;
+  }
+  const flashes = new Set();
+  for (const it of s.items) {
+    const o = prev.get(it.id);
+    if (prev.size && (!o || JSON.stringify([o.status, o.stances, o.votes]) !== JSON.stringify([it.status, it.stances, it.votes]))) flashes.add(it.id);
+  }
+  const on = s.items.filter((i) => i.status === "contested");
+  const yes = s.items.filter((i) => i.status === "accepted");
+  const later = s.items.filter((i) => i.status === "deferred");
+  const out = s.items.filter((i) => ["rejected", "withdrawn", "superseded"].includes(i.status));
+  const summary = `<div class="summary-line"><span class="g"><b>${yes.length}</b>in the MVP</span><span class="o"><b>${on.length}</b>${s.phase === "vote" ? "up for a vote" : "debating"}</span><span class="p"><b>${later.length}</b>later</span><span class="d"><b>${out.length}</b>dropped</span><span class="o"><b>${s.mindsChanged}</b>minds changed</span>${s.reflecting ? `<span class="reflecting">🤔 reflecting…</span>` : ""}<span style="margin-left:auto;font-size:12px">${s.majority} of ${s.members.length} is a majority · click an idea to see the argument</span></div>`;
+  const section = (title, items) => items.length ? `<h2>${title}<span class="count">${items.length}</span></h2><div class="items">${items.map((i) => itemRow(i, s, flashes.has(i.id))).join("")}</div>` : "";
+  const empty = s.items.length ? "" : `<div class="offline">Waiting for the first proposals...</div>`;
+  board.innerHTML = stepper(s) + switcher + summary + plan(s) + lessonsCard(s) +
+    section(s.phase === "vote" ? "Up for a vote" : "Debating", on) +
+    section("In the MVP", yes) +
+    section("Later", later) +
+    section("Dropped", out) + empty;
+  prev = new Map(s.items.map((i) => [i.id, i]));
+}
+
+/* ---------- Chat ---------- */
+// The bots split long lines themselves: every part but the last ends with " …" and every
+// part but the first starts with "… ". Only lines with that marker are joined back up.
+let lastText = null; // { nick, el }: where a continuation goes; el null means drop it (dividers)
+function addMsg(e) {
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const el = document.createElement("div");
+  const time = new Date(e.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const prevText = lastText;
+  lastText = null;
+  if (e.type === "info") {
+    el.className = /\b(joined|left)$/.test(e.text) ? "sys joinpart" : "sys"; el.textContent = e.text;
+    if (!el.classList.contains("joinpart")) lastNick = null;
+  } else {
+    const raw = strip(e.text);
+    const isCont = raw.startsWith("… ");
+    const t = raw.replace(/^… /, "").replace(/ …$/, "");
+    const nick = base(e.nick);
+    if (isCont && prevText && prevText.nick === e.nick) {
+      if (prevText.el) prevText.el.insertAdjacentHTML("beforeend", " " + chips(linkify(esc(t))));
+      lastText = prevText;
+      if (atBottom) log.scrollTop = log.scrollHeight;
+      return;
+    }
+    const st = t.match(/^(I\d+) "(.+)" is now (ACCEPTED|REJECTED|WITHDRAWN|CONTESTED|DEFERRED|SUPERSEDED)/);
+    if (nick === "MediatorBot" && st) {
+      const s = st[3].toLowerCase();
+      el.className = "sys event";
+      el.innerHTML = `${chips(st[1])} ${esc(st[2])} <span class="pill ${s}">${STATUS[s]}</span>`;
+      lastNick = null;
+      lastText = { nick: e.nick, el: null };
+    } else if (nick === "MediatorBot" && /^(PASS|FAIL) openspec validate/.test(t)) {
+      el.className = "sys event";
+      el.innerHTML = t.split(" | ").map((p) => p.replace(/^(PASS|FAIL) (.*)$/, (_, r, x) => `<span class="pill ${r === "PASS" ? "accepted" : "rejected"}">${r === "PASS" ? "✓" : "✕"} ${esc(x)}</span>`)).map((p) => (p.startsWith("<") ? p : esc(p))).join(" ");
+      lastNick = null;
+            lastText = { nick: e.nick, el };
+    } else if (nick === "MediatorBot" && /^(Round 1|Debate round|Vote:|MVP:|Decision record|Spec:|Reflection:|Retro:)/.test(t)) {
+      const head = t.match(/^(Round 1|Debate round \d+\/\d+|Vote|MVP|Decision record|Spec|Reflection|Retro)/)[1];
+      el.className = "divider"; el.textContent = head.replace("Round 1", "Opening round").replace("Decision record", "Saved").replace(/^Spec$/, "Spec: OpenSpec + Gherkin").replace(/^Reflection$/, "Reflection: hold or change your mind").replace(/^Retro$/, "Retro: lessons for next time"); lastNick = null;
+      lastText = { nick: e.nick, el: null };
+    } else if (nick === "MediatorBot" && /^(Decision:|Ready to build:)/.test(t)) {
+      const gate = t.startsWith("Ready to build:");
+      el.className = "decision";
+      if (gate && /NOT READY/.test(t)) el.style.cssText = "background:var(--red-bg);border-color:rgba(248,81,73,.45)";
+      el.innerHTML = `<b>${gate ? "👤 Ready to build" : "Decision"}</b> ${chips(esc(t.replace(/^(Decision|Ready to build):\s*/, "")))}`;
+      lastNick = null;
+      lastText = { nick: e.nick, el };
+    } else if (nick === "MediatorBot" && /^Ready to build is a human gate/.test(t)) {
+      el.className = "sys event"; el.innerHTML = `👤 ${esc(t)}`; lastNick = null;
+      lastText = { nick: e.nick, el };
+    } else {
+      const m = t.match(/^(PROPOSE|\+1|-1|BLOCK|CONCEDE|VOTE|HOLD|RETHINK)\s+(I\d+)\s*(.*)$/s);
+      const sp = !m && t.match(/^(SPEC|SCENARIO|EDGE CASE|QUESTION|UNCONFIRMED|GATE|LESSON)\s+(.*)$/s);
+      let body;
+      if (m) {
+        const cls = { PROPOSE: "propose", "+1": "support", "-1": "object", BLOCK: "block", CONCEDE: "concede", VOTE: "vote", HOLD: "hold", RETHINK: "concede" }[m[1]];
+        const label = { PROPOSE: "proposes", "+1": "for", "-1": "against", BLOCK: "veto", CONCEDE: "changed mind", VOTE: "vote", HOLD: "holds", RETHINK: "rethinks" }[m[1]];
+        let rest = m[3];
+        let extra = "";
+        const v = cls === "vote" && rest.match(/^(IN|OUT|DEFER):?\s*/);
+        if (v) { extra = ` <span class="vote ${v[1].toLowerCase()}">${v[1]}</span>`; rest = rest.slice(v[0].length); }
+        body = `<span class="tag ${cls}">${label}</span><button class="chip" data-item="${m[2]}">${m[2]}</button>${extra} ${linkify(esc(rest.replace(/^:\s*/, "")))}`;
+      } else if (sp) {
+        const cls = { SPEC: "spec", SCENARIO: "scenario", "EDGE CASE": "edgecase", QUESTION: "question", UNCONFIRMED: "question", GATE: "rec", LESSON: "lesson" }[sp[1]];
+        const label = { SPEC: "requirement", SCENARIO: "scenario", "EDGE CASE": "edge case", QUESTION: "question", UNCONFIRMED: "unconfirmed", GATE: "recommends", LESSON: "lesson" }[sp[1]];
+        let rest = esc(sp[2]);
+        if (cls === "spec") rest = modal(sp[2]);
+        if (cls === "rec") rest = esc(sp[2].replace(/^I recommend\s*/, "")).replace(/NOT READY/, '<b style="color:var(--red)">NOT READY</b>').replace(/^READY TO BUILD/, '<b style="color:var(--green)">READY TO BUILD</b>');
+        rest = rest.replace(/^(\d{3}-US\d+-AS\d+)/, '<span class="chip">$1</span>');
+        body = `<span class="tag ${cls}">${label}</span><span class="gwt-inline">${chips(gwt(rest))}</span>`;
+      } else body = chips(linkify(esc(t)));
+      const cont = lastNick === e.nick && e.kind !== "action";
+      el.className = `msg ${e.nick === me ? "me" : ""} ${cont ? "cont" : ""}`;
+      el.style.setProperty("--c", color(e.nick));
+      el.innerHTML = `${av(e.nick)}<div><div class="hd"><b>${esc(e.nick)}</b>${people[base(e.nick)]?.role ? `<span class="role">${esc(people[base(e.nick)].role)}</span>` : ""}<time>${time}</time></div><div class="tx">${e.kind === "action" ? `<i>${esc(e.nick)} ${body}</i>` : body}</div></div>`;
+      lastNick = e.nick;
+      const tx = el.querySelector(".tx");
+      lastText = { nick: e.nick, el: tx.querySelector("i, .gwt-inline") ?? tx };
+    }
+  }
+  log.appendChild(el);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function setUsers(list) {
+  $("who").innerHTML = list.slice(0, 10).map((n) => av(n)).join("");
+  $("who").title = list.join(", ");
+}
+
+/* ---------- Wiring ---------- */
+async function say(text) {
+  text = text.trim();
+  if (!text) return;
+  const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+  if (!r.ok) addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${await r.text()}` });
+}
+
+const es = new EventSource("/events");
+es.onmessage = (m) => {
+  const e = JSON.parse(m.data);
+  if (e.type === "msg" || e.type === "info") addMsg(e);
+  else if (e.type === "users") setUsers(e.users);
+  else if (e.type === "state") {
+    if (e.state && state && e.state.task?.title !== state.task?.title) prev = new Map();
+    if (e.state && e.state.phase === "opening" && state?.phase !== "opening") showHero = false;
+    state = e.state; renderBoard();
+  } else if (e.type === "status") {
+    me = e.nick;
+    $("chan").textContent = e.channel;
+    $("conn").classList.toggle("on", e.connected);
+    $("conntext").textContent = e.connected ? `IRC ${e.server}` : `IRC offline`;
+  }
+};
+es.onerror = () => { $("conn").classList.remove("on"); $("conntext").textContent = "reconnecting"; };
+
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest("button");
+  if (!t) return;
+  if (t.dataset.toggle) {
+    const id = t.dataset.toggle;
+    openItems.has(id) ? openItems.delete(id) : openItems.add(id);
+    renderBoard();
+  } else if (t.dataset.squad) { chosenSquad = t.dataset.squad; renderBoard(); }
+  else if (t.dataset.item) {
+    if (view === "spec") { view = "debate"; }
+    openItems.add(t.dataset.item);
+    renderBoard();
+    const c = $(`card-${t.dataset.item}`);
+    if (c) { c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
+  } else if (t.dataset.req) {
+    if (view !== "spec" && state?.spec) { view = "spec"; renderBoard(); }
+    const c = $(`req-${t.dataset.req}`);
+    if (c) { c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
+  } else if (t.dataset.view) { view = t.dataset.view; renderBoard(); }
+  else if (t.dataset.gate) {
+    const g = t.dataset.gate;
+    if (g === "ready") say("!ready Reviewed the spec on the board and accept the open items as known risks.");
+    else if (g === "not" || g === "reopen") { notReadyOpen = g === "not"; if (g === "reopen") state.spec.gate.decision = undefined; renderBoard(); $("notready-input")?.focus(); }
+    else if (g === "cancel") { notReadyOpen = false; renderBoard(); }
+  }
+  else if (t.dataset.tab) { activeTab = t.dataset.tab; renderBoard(); $("start-input")?.focus(); }
+  else if (t.dataset.example) { $("start-input").value = t.dataset.example; $("start-input").focus(); }
+});
+document.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  if (ev.target.id === "start") {
+    const v = $("start-input").value.trim();
+    if (!v) return;
+    const squad = chosenSquad && chosenSquad !== state?.squad?.name ? chosenSquad : null;
+    (async () => {
+      if (squad) await say(`!squad ${squad}`);
+      await say(`${activeTab === "issue" ? "!issue" : "!task"} ${v}`);
+    })();
+    showHero = false;
+  } else if (ev.target.id === "repo-ask") {
+    const v = $("repo-input").value.trim();
+    if (!/^[\w.-]+\/[\w.-]+/.test(v)) { $("repo-input").focus(); return; }
+    say(`!squad ${v}`);
+    $("repo-input").value = "";
+  } else if (ev.target.id === "team-ask") {
+    const v = $("team-input").value.trim();
+    if (!v) { $("team-input").focus(); return; }
+    say(`!team ${v}`);
+    $("team-input").value = "";
+  } else if (ev.target.id === "notready-form") {
+    const v = $("notready-input").value.trim();
+    if (!v) { $("notready-input").focus(); return; }
+    say(`!notready ${v}`);
+    notReadyOpen = false;
+  } else if (ev.target.id === "form") {
+    say($("input").value); $("input").value = "";
+  }
+});
+$("new-task").onclick = () => { showHero = true; renderBoard(); $("start-input")?.focus(); };
+$("stop").onclick = () => say("!stop");
+function layout(chatOnly) {
+  document.body.classList.toggle("chat-only", chatOnly);
+  $("lay-both").classList.toggle("on", !chatOnly);
+  $("lay-chat").classList.toggle("on", chatOnly);
+  localStorage.setItem("rt-layout", chatOnly ? "chat" : "both");
+}
+$("lay-both").onclick = () => layout(false);
+$("lay-chat").onclick = () => layout(true);
+layout(localStorage.getItem("rt-layout") === "chat");
+$("publish").onclick = () => say("!publish");
+renderBoard();
+</script>
+</body>
+</html>

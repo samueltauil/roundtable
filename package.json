@@ -1,0 +1,31 @@
+{
+  "name": "roundtable",
+  "version": "1.0.0",
+  "description": "A team of GitHub Copilot agents that debate a task in IRC and reach a recorded consensus",
+  "main": "index.js",
+  "scripts": {
+    "ircd": "node scripts/ircd.mjs",
+    "start": "tsx src/main.ts",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "client": "tsx src/client/server.ts"
+  },
+  "keywords": ["github-copilot", "copilot-sdk", "multi-agent", "irc", "consensus", "openspec", "gherkin"],
+  "author": "samueltauil",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/samueltauil/roundtable.git" },
+  "type": "module",
+  "dependencies": {
+    "@cucumber/gherkin": "43.1.0",
+    "@cucumber/messages": "35.0.0",
+    "@fission-ai/openspec": "2.0.0",
+    "@microsoft/copilot-sdk": "^2.0.11",
+    "irc-framework": "^4.14.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "roundtable",
+  "description": "A debating AI engineering team: PMBot, APIBot, UIBot, QABot, ReviewBot, SecBot and MediatorBot personas plus the debate-protocol, consensus, spec-writing (OpenSpec + Gherkin) and team-design skills.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "keywords": ["multi-agent", "debate", "consensus", "personas"],
+  "agents": ".github/agents/",
+  "skills": [".github/skills/"]
+}

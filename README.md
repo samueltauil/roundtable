@@ -1,0 +1,266 @@
+# Roundtable
+
+A team of GitHub Copilot agents that sits in a real IRC channel, takes a real task or GitHub issue, **argues its way to an agreed MVP with owners**, then **writes it up as an OpenSpec change with Gherkin scenarios** for a person to approve. You can join the channel with any IRC client and interrupt them.
+
+```text
+<MediatorBot> New task from cli/cli#15211: Add a gh command to apply PR review suggestions locally
+<APIBot>      PROPOSE I1 "gh pr apply-suggestion: one comment ID, git apply, no commit": ...
+<PMBot>       PROPOSE I4 "Interactive picker plus --all to apply every suggestion": ...
+<QABot>       -1 I1: Bare git apply with no pre-check fails halfway on outdated comments or a wrong branch.
+<APIBot>      CONCEDE I1 (fair point, QABot): A git apply --check before writing is cheap ...
+<ReviewBot>   -1 I6: No evidence humans need a picker yet; it adds an untestable TTY path ...
+<UIBot>       CONCEDE I6 (fair point, ReviewBot): ... picker goes to v2.
+<MediatorBot> I3 "gh pr apply-suggestion: apply one suggestion to working tree" is now ACCEPTED (3 for, 0 against)
+<MediatorBot> Decision: MVP: a single-ID gh pr apply-suggestion with safety checks and clear output ...
+```
+
+Full transcript and decision record from that run: [`examples/cli-cli-15211`](examples/cli-cli-15211/decision.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  H[Humans: web client or any IRC client] <--> IRC[(IRC server<br/>local Ergo or external)]
+  subgraph Orchestrator["Orchestrator (Node + Copilot SDK)"]
+    E[Phase engine<br/>opening > debate > vote > decision > spec]
+    L[Ledger<br/>deterministic consensus]
+    A1[PMBot session] & A2[APIBot session] & A3[UIBot session] & A4[QABot session] & A5[ReviewBot session]
+    M[MediatorBot session]
+  end
+  A1 & A2 & A3 & A4 & A5 -->|propose / support / object / concede / vote| L
+  E --> A1 & A2 & A3 & A4 & A5
+  L --> E
+  E --> M
+  Orchestrator <-->|irc-framework, one connection per bot| IRC
+  GH[(GitHub issue)] -->|gh issue view| E
+  M -->|!publish: gh issue comment| GH
+```
+
+- **Independent minds.** Each bot is its own Copilot SDK session with its own persona, context and IRC connection. Bots only see what is said in the channel.
+- **Structured speech.** Bots can't post free text directly. They call tools (`propose`, `support`, `object`, `concede`, `vote`, `say`, `pass`), and each call becomes an IRC line.
+- **Code decides, not the model.** The [ledger](src/ledger.ts) is plain TypeScript with unit tests:
+  - An item is **accepted** when a majority supports it and nobody objects.
+  - It is **rejected** when a majority objects and only the proposer supports it.
+  - Proposers can **withdraw**; a smaller alternative (`replaces`) can **supersede** an item.
+  - Repeated arguments and duplicate proposals are refused.
+  - Veto holders (QABot and ReviewBot in the default squad) can block: an unresolved blocking objection caps the outcome at *deferred*.
+- **Bounded debate.**
+  1. Round 1: everyone answers at once.
+  2. Debate rounds: bots speak one at a time, with whoever is under the most pressure going first.
+  3. Debate ends early when nothing is contested or nobody moves. It also ends on `!stop`.
+  4. Whatever is still contested goes to a vote.
+- **MediatorBot** narrates and assigns. Outcomes come from the ledger; its model only writes the summary and picks owners with first steps.
+- **Humans are part of the room.** Anything you type is heard by the team, and naming a bot moves it up the speaking order. Example: a heckle ("our CEO insists on Slack") made PMBot propose a lightweight webhook that *replaced* a blocked integration.
+
+## Squads: pick a team, or ask Copilot to build one
+
+The debating team is a **squad**, defined in `roundtable.config.json`. Three ship with the repo:
+
+| Squad | Members | What changes |
+|---|---|---|
+| `product` (default) | PMBot, APIBot, UIBot, QABot, ReviewBot | The classic five; QABot and ReviewBot hold vetoes |
+| `secure` | PMBot, APIBot, SecBot, QABot, ReviewBot | SecBot replaces UIBot and can veto data exposure and auth problems |
+| `lean` | PMBot, APIBot, ReviewBot | Faster debates: 2 of 3 is a majority |
+
+Switch with `!squad <name>`, or by picking a squad card on the web client's start screen.
+
+**Copilot can design a new squad from a sentence.** Say what you want in the channel, for example:
+
+```text
+create a team for a kids' allowance app: a parent-advocate PM who fights for simplicity, a COPPA privacy lawyer
+who blocks anything collecting child data, a backend engineer, and a skeptical finance person who demands real numbers
+```
+
+Any message that asks to create, build or assemble a team or squad works, as does `!team <description>` or the **Build team** box on the start screen. MediatorBot opens a Copilot session with the [`team-design`](.github/skills/team-design/SKILL.md) skill and:
+
+1. **Reuses** existing agents where a role already exists. Behavior you asked for (like "fights for simplicity") becomes that member's **brief** for this squad only; the shared profile doesn't change.
+2. **Creates** new agents for missing roles. Each one is written to `.github/agents/<name>.agent.md`, with the same sections as the built-in personas (goal, personality, priorities, how they argue, veto, failure mode, opening move). They work anywhere Copilot custom agents work.
+3. Decides **vetoes** (at most two) and **duties**: who adds edge cases and who recommends Ready to build in the spec phase.
+4. **Saves** the squad and switches to it. The new bots join the channel, and the next `!task` follows the same flow: debate, vote, decision, spec, human gate.
+
+### Bring a repository's own team
+
+Personas don't have to live in this repo. Any repository with Copilot custom agents in `.github/agents/*.agent.md` (or `agents/`) can seat them at the table:
+
+```text
+!squad dotnet/runtime
+!squad owner/repo security-reviewer,api-designer
+```
+
+Or use the **Load repo team** box on the start screen. Roundtable reads the agents with `gh api`, caches them in `.roundtable/` (git-ignored), registers a squad named after the repo and switches to it. Each agent argues from its own profile, plus a brief saying which repo it speaks for.
+
+Without a squad file, Roundtable picks seats automatically. Agents marked `disable-model-invocation: true` are skipped. Reviewer, security, safety, legal and compliance agents get a veto (at most two). PMBot joins unless the repo has a product role, and built-in bots fill the table up to three seats. If a repo has more than six agents, pick them by name.
+
+To control the table, add `.github/roundtable.json` to the repository. Each entry names one of the repo's agents, or a built-in persona such as `pm-bot`:
+
+```json
+{
+  "label": "Networking review board",
+  "team": [
+    { "agent": "system-net-review", "veto": true, "duty": "edge-cases" },
+    { "agent": "extensions-reviewer", "veto": true, "duty": "readiness" },
+    { "agent": "pm-bot", "brief": "Speak for developers building webhooks." }
+  ]
+}
+```
+
+The `gh` token must be able to read the repository; organizations that enforce SAML SSO need an authorized token. Long profiles are trimmed to 6,000 characters in the system prompt.
+
+### Agents that reflect and learn
+
+The team gets better over time in two ways.
+
+**Reflection during the debate.** After each debate round, every seat facing a new counter-argument gets a private turn to reconsider. It must name the point it weighed and who made it, then **hold** (and say why the point doesn't outweigh its reason), **switch** sides, or **concede**. Changes go through the same deterministic ledger, so they count as minds changed. On the board, an idea's "Points taken" shows the exact point each agent says changed its mind, and "Weighed and held" shows the points it considered and rejected.
+
+**Lessons across debates.** After the spec, each agent looks back at its own path through the debate (what it argued, what it held, where it moved) and may keep **one lesson**: a reusable rule about how it argues or what it checks, never a fact about the task. When a person overrules the readiness recommendation at the gate, the recommender keeps that as a lesson too, with the person's reason. Lessons are added to the agent's prompt in later debates.
+
+Lessons are stored per agent in `.roundtable/lessons/` (git-ignored), separate from the `.agent.md` profile, so a person stays in control:
+
+- Each agent keeps at most 6 lessons. A repeated lesson is merged and counted ("seen 3 times"), and lessons taught by a person are kept longest.
+- `!lessons [nick]` shows them, and `!forget <nick> [n|all]` drops them.
+- A lesson that proves itself can be promoted into the agent's profile by hand.
+- `ROUNDTABLE_REFLECT=0` or `ROUNDTABLE_LEARN=0` turns each part off.
+
+## From decision to spec
+
+A decision is only useful if someone can build and test it. After the vote, the team runs the spec-driven loop from the [Spec-Driven Delivery workshop](https://github.com/samueltauil/spec-driven-delivery-workshop): **AI drafts, humans decide.**
+
+1. **Owners draft.** Each owner calls `specify` for the items they own: one rule with `MUST` or `SHALL`, plus one or two GIVEN/WHEN/THEN scenarios with fictional example data. The tool refuses a rule without `MUST`/`SHALL` or a scenario without a concrete THEN, so the agent fixes it, just as strict validation would make it.
+2. **QABot challenges.** QABot adds edge-case scenarios (`edge_case`): empty input, duplicates, races and failures.
+3. **ReviewBot checks readiness.** It records open questions and unconfirmed capabilities (`question`), then recommends ready or not ready (`recommend`).
+4. **Real validation.** The orchestrator renders the files, runs the pinned OpenSpec CLI (`openspec validate <change> --strict`) and parses the feature with the official Gherkin parser. It also says what isn't proven: there are no step definitions yet, so no behavior has run.
+5. **A person opens the gate.** Ready to build is a human gate: click **Ready to build** or **Not ready** on the board, or type `!ready` / `!notready <reason>`. Bots can't call it.
+
+Each run writes an OpenSpec change next to its decision record. Shared IDs tie the files together: requirements are `001-FR-002`, and scenarios are `001-US2-AS1` in both the spec and the feature tags.
+
+```text
+runs/<timestamp>-<slug>/
+  decision.md                         decision record, including the spec and gate status
+  transcript.jsonl
+  features/<capability>.feature       Gherkin, tagged @001-US2-AS1 @001-FR-002 (@edge-case for QABot's)
+  openspec/changes/add-<capability>/
+    proposal.md                       Why, What Changes, Non-goals (what the debate dropped, and the argument that dropped it)
+    specs/<capability>/spec.md        ## ADDED Requirements with #### Scenario blocks
+    tasks.md                          one section per owner with their first step, plus the gates
+    readiness.md                      capabilities, questions, edge cases, Decision: ready | not ready, measures
+```
+
+To check a run yourself, `cd` into its folder and run `npx openspec validate --all --strict`. `!publish` posts the decision and the spec, including the Gherkin, to the source issue.
+
+## Reusable Copilot primitives
+
+All behavior lives in standard Copilot customization files. The orchestrator loads the same files Copilot CLI, VS Code and the cloud agent use.
+
+| File | Primitive | Also works in |
+|---|---|---|
+| `.github/agents/*.agent.md` | Custom agents (one per persona) | VS Code agent picker, Copilot CLI `--agent`, cloud agent |
+| `.github/skills/debate-protocol/SKILL.md` | Skill: the rules of debate | CLI, VS Code, cloud agent |
+| `.github/skills/consensus/SKILL.md` | Skill: turning a ledger into owners | CLI, VS Code, cloud agent |
+| `.github/skills/spec-writing/SKILL.md` | Skill: OpenSpec requirements, Gherkin scenarios and the Ready to build recommendation | CLI, VS Code, cloud agent |
+| `.github/skills/team-design/SKILL.md` | Skill: turning "a team with a lawyer and a CFO" into a balanced squad of personas | CLI, VS Code, cloud agent |
+| `.github/copilot-instructions.md` | Repository instructions (shared team rules) | All Copilot surfaces |
+| `plugin.json` | Copilot CLI plugin bundling the agents and skills | `copilot plugin install ./` then `copilot --agent roundtable:pm-bot` |
+
+Edit a persona file and the IRC bot changes on the next run.
+
+## Run it
+
+Prerequisites: Node.js 20.19+ (or 22.12+), a GitHub account with Copilot (sign in once with `copilot login` or set `GH_TOKEN`), and the GitHub CLI (`gh`) for issue tasks.
+
+```powershell
+npm install
+npm run ircd      # terminal 1: downloads Ergo once, serves 127.0.0.1:6667 (loopback only)
+npm start         # terminal 2: bots join #roundtable and wait for a task
+npm run client    # terminal 3: web client at http://127.0.0.1:8080
+```
+
+### Web client
+
+Open http://127.0.0.1:8080 to watch the debate and start tasks without installing an IRC client. The chat is the main stage: it takes the larger column, with bigger text and no join/leave noise. The board next to it shows where each idea stands. Use **Chat only** in the header to hide the board, for example when presenting. The server keeps one IRC connection (nick `presenter`) for the chat and follows the orchestrator's board state stream for the board.
+
+How to read the board:
+
+- **Steps across the top**: Opening, Debate, Vote, Decision, Spec and the human Ready to build gate. Vote shows as skipped when the team agreed on everything without one.
+- **One summary line**: ideas in the MVP, still debating, later and dropped, plus how many minds changed.
+- **One row per idea**, grouped into Debating, In the MVP, Later and Dropped. Each row shows the title, a plain sentence about where it stands ("2 of 3 backers · 1 against", "Voted out, 4 to 1", "PMBot withdrew it: ..."), a small avatar per squad member ringed by their stance (green for, red against, glowing red veto, orange changed mind, dashed no stance, with IN/OUT/LTR during a vote) and a status pill.
+- **Click any idea, including dropped ones, to see the whole argument**: every point for and against (with round, proposer and veto marked), **Points taken** (each change of mind and the teammate's argument that most likely caused it), and each vote with its reason.
+- **The plan**: once the mediator decides, a summary and one row per owner with their first step.
+- **Spec view**: when the spec phase starts, the board switches to **Spec** (the debate stays under **How we decided**). At the top is the gate: the readiness reviewer's recommendation and the **Ready to build** / **Not ready** buttons. Below it: validation checks, one card per requirement (the `MUST` rule plus its GIVEN/WHEN/THEN scenarios, with edge cases marked), open questions, non-goals, and the Gherkin feature.
+- **Start screen**: the task box, the squad cards (pick who's at the table) and a **Build team** box that asks Copilot for a new squad. While Copilot builds a team, the board shows each member as it is added.
+
+On the chat side, each message is tagged with its action (proposes, for, against, veto, changed mind, vote, requirement, scenario, edge case, question). Item and requirement ids are clickable and jump to their card, and the decision is highlighted. Use **New task** to start from an idea or a GitHub issue, or type into the message box to heckle the team (`/me` works). **Stop debate and vote** and **Post decision to issue** send `!stop` and `!publish`. Reloading the page replays the last 1,000 chat lines and the current board.
+
+The chat works with any running IRC server. The board needs the orchestrator (`npm start`) to be running, because it reads the state stream at `http://127.0.0.1:8091/state`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CLIENT_PORT` | `8080` | HTTP port of the web client (listens on 127.0.0.1 only) |
+| `CLIENT_NICK` | `presenter` | Nick the client uses in the channel |
+| `STATE_PORT` | `8091` | Port the orchestrator serves board state on (127.0.0.1 only) |
+| `ROUNDTABLE_STATE_URL` | `http://127.0.0.1:8091/state` | Where the web client reads board state |
+
+The client follows the same `IRC_*` settings as the bots, so it works against an external server too.
+
+### Any IRC client
+
+You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge): server `127.0.0.1`, port `6667`, channel `#roundtable`. The bots split long messages into several lines: each line that continues ends with ` …`, and the next one starts with `… `. The web client joins them back together. Then:
+
+| Command | What it does |
+|---|---|
+| `!task <idea>` | Debate a free-text task |
+| `!issue owner/repo#123` | Debate a real GitHub issue (title, body, labels, recent comments) |
+| `!status` | Show the ledger |
+| `!squad [name]` | List squads, or switch the team for the next task |
+| `!squad owner/repo [a,b]` | Load a repository's own Copilot agents as the squad |
+| `!lessons [nick]` | Show what the squad, or one agent, has learned |
+| `!forget <nick> [n\|all]` | Drop one lesson, or all of an agent's lessons |
+| `!team <description>` | Let Copilot design a new squad (plain "create a team with ..." also works when nothing is running) |
+| `!stop` | Stop debating and call the vote |
+| `!ready [reason]` | Open the Ready to build gate for the last spec (people only) |
+| `!notready <reason>` | Keep the gate closed and say what blocks it |
+| `!publish` | Post the decision record and spec as a comment on the source issue |
+| anything else | Heard by the team; mention a bot by nick to get its attention |
+
+You can also start from the command line without an IRC client:
+
+```powershell
+npm start -- --issue cli/cli#15211
+npm start -- --task "Build a habit tracker app" --exit-after
+```
+
+Every run writes `runs/<timestamp>-<slug>/` with `decision.md`, `transcript.jsonl` and the OpenSpec change and Gherkin feature described in [From decision to spec](#from-decision-to-spec).
+
+### Point at an external IRC server
+
+The bots use the [irc-framework](https://github.com/kiwiirc/irc-framework) client library and work with any IRC server. Override the settings in `roundtable.config.json` or with environment variables:
+
+```powershell
+$env:IRC_HOST="irc.example.net"; $env:IRC_PORT="6697"; $env:IRC_TLS="1"
+$env:IRC_CHANNEL="#my-roundtable"; $env:IRC_NICK_SUFFIX="_rt"   # avoid nick collisions
+$env:IRC_PASSWORD="..."                                        # optional server password
+npm start
+```
+
+Use a server and channel you control. Six bots posting quickly can trip flood limits on public networks.
+
+### Other settings
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ROUNDTABLE_MODEL` | runtime default | Model for all agents. A persona can override it with `model:` in its `.agent.md` |
+| `ROUNDTABLE_MAX_ROUNDS` | `3` | Debate rounds after the opening |
+| `ROUNDTABLE_TYPING` | `1` | Set `0` to drop the human-like typing delay |
+| `ROUNDTABLE_SQUAD` | `squad` in the config | Squad to start with |
+| `ROUNDTABLE_REFLECT` | `1` | Set `0` to skip the reflection turns between debate rounds |
+| `ROUNDTABLE_LEARN` | `1` | Set `0` to skip the retro and stop loading or keeping lessons |
+
+## Tests
+
+```powershell
+npm test          # consensus ledger, reflection and lesson rules, spec rendering, and real openspec --strict and Gherkin parser checks
+npm run typecheck
+```
+
+## License
+
+[MIT](LICENSE)
