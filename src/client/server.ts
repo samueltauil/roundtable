@@ -6,6 +6,7 @@ import { join } from "node:path";
 import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
+import { isSquadPlugin, listMarketplaces } from "../marketplace.ts";
 
 const cfg = loadConfig();
 const HTTP_PORT = Number(process.env.CLIENT_PORT ?? 8080);
@@ -165,6 +166,18 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       const cfg = loadConfig();
       return json(200, { squads: cfg.squads, defaultSquad: cfg.squad, agents: listAgents() });
     }
+    if (req.method === "GET" && path === "/api/marketplace") {
+      const ms = await listMarketplaces();
+      const installed = loadConfig().squads;
+      return json(200, {
+        marketplaces: ms.map((m) => ({
+          name: m.name,
+          from: m.from.kind === "github" ? m.from.repo : "local",
+          description: m.catalog.metadata?.description,
+          squads: m.catalog.plugins.filter(isSquadPlugin).map((p) => ({ id: `${p.name}@${m.name}`, name: p.name, description: p.description, version: p.version, installed: !!installed[`${p.name}@${m.name}`] })),
+        })),
+      });
+    }
     if (req.method === "POST" && path === "/api/agents") return json(201, createAgent((await readJson(req)) as unknown as AgentSpec));
     if (req.method === "POST" && path === "/api/squads") {
       const b = await readJson(req);
@@ -182,6 +195,15 @@ createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(page());
+    return;
+  }
+  if (req.method === "GET" && /^\/assets\/[\w.-]+\.svg$/.test(url.pathname)) {
+    try {
+      res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-cache" });
+      res.end(readFileSync(join(ROOT, "assets", url.pathname.slice("/assets/".length))));
+    } catch {
+      res.writeHead(404).end();
+    }
     return;
   }
   if (req.method === "GET" && url.pathname === "/events") {

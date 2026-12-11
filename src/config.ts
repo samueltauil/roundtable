@@ -25,8 +25,8 @@ export interface MemberConfig {
 export interface SquadConfig {
   label: string;
   description?: string;
-  /** Set when the squad came from another repository's custom agents. */
-  source?: { repo: string; dir: string; squadFile: boolean };
+  /** Set when the squad came from another repository's custom agents, or from a marketplace plugin. */
+  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string };
   team: MemberConfig[];
 }
 
@@ -48,6 +48,8 @@ export interface Config {
   /** Active squad name. */
   squad: string;
   squads: Record<string, SquadConfig>;
+  /** Plugin marketplaces to offer squads from: owner/repo[#ref] or a local folder with .github/plugin/marketplace.json. */
+  marketplaces?: string[];
   /** The active squad's members (resolved from squads). */
   team: MemberConfig[];
 }

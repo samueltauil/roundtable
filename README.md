@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/roundtable-logo-dark.svg">
+    <img alt="Roundtable" src="assets/roundtable-logo-light.svg" width="420">
+  </picture>
+</p>
+
 # Roundtable
 
 A team of GitHub Copilot agents that sits in a real IRC channel, takes a real task or GitHub issue, **argues its way to an agreed MVP with owners**, then **writes it up as an OpenSpec change with Gherkin scenarios** for a person to approve. You can join the channel with any IRC client and interrupt them.
@@ -106,6 +113,54 @@ To control the table, add `.github/roundtable.json` to the repository. Each entr
 
 The `gh` token must be able to read the repository; organizations that enforce SAML SSO need an authorized token. Long profiles are trimmed to 6,000 characters in the system prompt.
 
+### Squads as Agent Plugins
+
+A squad can be packaged as an [Agent Plugin](https://agent-plugins.org) and shared through a plugin marketplace, so a team is picked like any other Copilot plugin. The personas are ordinary Copilot custom agents, which means the same package also installs in Copilot CLI with `copilot plugin marketplace add samueltauil/roundtable`.
+
+```text
+squads/fintech-launch/
+  plugin.json                          Agent Plugins 1.0 manifest
+  com.github.copilot/agents/
+    compliance-bot.agent.md            Copilot custom agents, one per persona
+    ledger-bot.agent.md
+    growth-bot.agent.md
+```
+
+The seating plan sits in the manifest's `extensions`, under Roundtable's own namespace, so other clients ignore it:
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "fintech-launch",
+  "version": "1.0.0",
+  "extensions": {
+    "io.github.samueltauil.roundtable": {
+      "squad": {
+        "label": "Fintech launch council",
+        "team": [
+          { "agent": "growth-bot" },
+          { "agent": "ledger-bot", "duty": "edge-cases" },
+          { "agent": "compliance-bot", "veto": true, "duty": "readiness" },
+          { "agent": "api-bot", "brief": "Keep the money path boring: hosted providers, idempotent webhooks, one source of truth." }
+        ]
+      }
+    }
+  }
+}
+```
+
+Each seat names a plugin agent by file name, or a built-in persona such as `api-bot`. A squad has 2 to 7 seats and at most two vetoes. A plugin without a plan still works: every agent takes a seat, and review, security or compliance agents get the veto.
+
+A marketplace is the `.github/plugin/marketplace.json` catalog that Copilot CLI uses. Roundtable lists the entries with `"category": "squad"` (or the keyword `roundtable-squad`) and leaves other plugins alone. This repository ships one, `roundtable-squads`, with two example squads. In the channel or on the start screen:
+
+```text
+!marketplace                                  list squads from every marketplace
+!marketplace add octo-org/squads              add a marketplace from GitHub (or a local folder)
+!squad fintech-launch@roundtable-squads       install a squad and seat it
+```
+
+Plugin paths are checked so they cannot leave the package, manifests are validated against the Agent Plugins 1.0 rules (unknown fields are reported and ignored), and agents are cached under `.roundtable/plugins/`. Both example manifests validate against the official schema.
+
 ### Agents that reflect and learn
 
 The team gets better over time in two ways.
@@ -212,6 +267,8 @@ You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge
 | `!status` | Show the ledger |
 | `!squad [name]` | List squads, or switch the team for the next task |
 | `!squad owner/repo [a,b]` | Load a repository's own Copilot agents as the squad |
+| `!squad plugin@marketplace` | Install a squad packaged as an Agent Plugin and seat it |
+| `!marketplace [add <src>&#124;remove <name>]` | List squad plugins, or add or remove a marketplace (owner/repo, owner/repo#ref, or a folder) |
 | `!lessons [nick]` | Show what the squad, or one agent, has learned |
 | `!forget <nick> [n\|all]` | Drop one lesson, or all of an agent's lessons |
 | `!team <description>` | Let Copilot design a new squad (plain "create a team with ..." also works when nothing is running) |

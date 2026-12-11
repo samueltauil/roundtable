@@ -10,7 +10,7 @@ import { ROOT, REPO_SQUADS_PATH, loadConfig, type MemberConfig, type SquadConfig
 
 const run = promisify(execFile);
 const AGENT_DIRS = [".github/agents", "agents"];
-const PALETTE = ["#79c0ff", "#56d4dd", "#e3b341", "#ff7b72", "#db61a2", "#a5d6ff", "#7ee787", "#ffa657"];
+export const PALETTE = ["#79c0ff", "#56d4dd", "#e3b341", "#ff7b72", "#db61a2", "#a5d6ff", "#7ee787", "#ffa657"];
 
 export interface RepoSquadFile {
   label?: string;
@@ -18,7 +18,7 @@ export interface RepoSquadFile {
   team: { agent: string; veto?: boolean; duty?: "edge-cases" | "readiness"; brief?: string }[];
 }
 
-interface RepoAgent {
+export interface RepoAgent {
   name: string;
   path: string;
   description: string;
@@ -26,7 +26,7 @@ interface RepoAgent {
   file: string;
 }
 
-async function gh(path: string): Promise<unknown> {
+export async function gh(path: string): Promise<unknown> {
   const { stdout } = await run("gh", ["api", path], { maxBuffer: 8 * 1024 * 1024 });
   return JSON.parse(stdout);
 }
@@ -40,7 +40,7 @@ async function ghFile(repo: string, path: string): Promise<string | undefined> {
   }
 }
 
-function frontmatter(text: string): Record<string, unknown> {
+export function frontmatter(text: string): Record<string, unknown> {
   const m = text.replace(/^\uFEFF/, "").match(/^---\r?\n([\s\S]*?)\r?\n---/);
   try {
     return m ? ((YAML.parse(m[1]) ?? {}) as Record<string, unknown>) : {};
@@ -68,7 +68,7 @@ export function repoRole(name: string): string {
   return name.replace(/[-_]+/g, " ").replace(/\breview$/i, "reviewer").toLowerCase();
 }
 
-const initials = (nick: string) => (nick.match(/[A-Z0-9]/g) ?? [nick[0]]).join("").slice(0, 3) || nick.slice(0, 2).toUpperCase();
+export const initials = (nick: string) => (nick.match(/[A-Z0-9]/g) ?? [nick[0]]).join("").slice(0, 3) || nick.slice(0, 2).toUpperCase();
 
 /** Fetches a repository's custom agents and registers a squad named after the repo. */
 export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ name: string; squad: SquadConfig; skipped: string[] }> {
@@ -128,14 +128,7 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
 
   let team: MemberConfig[];
   if (squadFile?.team?.length) {
-    // Each entry names a repo agent, or a built-in Roundtable persona such as pm-bot.
-    team = squadFile.team.map((t, i) => {
-      const a = agents.find((x) => x.name === t.agent || x.path.endsWith(`/${t.agent}.agent.md`));
-      if (a) return fromRepo(a, i, t);
-      const b = builtin.find((m) => m.agent === t.agent);
-      if (!b) throw new Error(`.github/roundtable.json: unknown agent ${t.agent}`);
-      return { ...b, ...(t.veto !== undefined ? { veto: t.veto } : {}), ...(t.duty ? { duty: t.duty } : {}), ...(t.brief ? { brief: t.brief } : {}) };
-    });
+    team = planTeam(squadFile, agents, (a, i, t) => fromRepo(a, i, t), ".github/roundtable.json");
   } else {
     const chosen = pick?.length
       ? pick.map((p) => agents.find((a) => a.name === p) ?? (() => { throw new Error(`${repo} has no agent ${p}; agents: ${agents.map((a) => a.name).join(", ")}`); })())
@@ -145,13 +138,7 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
         });
     if (!pick?.length && chosen.length > 6)
       throw new Error(`${repo} has ${chosen.length} agents; pick up to 6, for example: !squad ${repo} ${chosen.slice(0, 3).map((a) => a.name).join(",")}`);
-    team = chosen.map((a, i) => fromRepo(a, i));
-    // Keep a voice for user value, and at least three seats so a majority means something.
-    if (!team.some((m) => /product/i.test(m.role))) team.push(builtin.find((m) => m.agent === "pm-bot")!);
-    for (const fill of ["api-bot", "qa-bot"]) if (team.length < 3) team.push(builtin.find((m) => m.agent === fill)!);
-    // At most two vetoes: keep the first two.
-    let vetoes = 0;
-    for (const m of team) if (m.veto && ++vetoes > 2) m.veto = false;
+    team = autoTeam(chosen.map((a, i) => fromRepo(a, i)));
   }
   if (team.length < 2 || team.length > 7) throw new Error(`a squad needs 2 to 7 members; ${repo} gives ${team.length}`);
 
@@ -163,8 +150,47 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
     source: { repo, dir, squadFile: !!squadFile },
     team,
   };
-  const all = existsSync(REPO_SQUADS_PATH) ? (JSON.parse(readFileSync(REPO_SQUADS_PATH, "utf8")) as Record<string, SquadConfig>) : {};
-  all[repo] = squad;
-  writeFileSync(REPO_SQUADS_PATH, JSON.stringify(all, null, 2) + "\n");
+  registerSquad(repo, squad);
   return { name: repo, squad, skipped };
+}
+
+type PlanEntry = RepoSquadFile["team"][number] & Partial<Pick<MemberConfig, "nick" | "role" | "short" | "color">>;
+
+/** A seating plan: each entry names one of the package's agents, or a built-in Roundtable persona such as pm-bot. */
+export function planTeam(
+  plan: { team: PlanEntry[] },
+  agents: { name: string; path: string }[],
+  seat: (a: RepoAgent, i: number, entry: PlanEntry) => MemberConfig,
+  where: string,
+): MemberConfig[] {
+  const builtin = loadConfig().squads.product.team;
+  const team = plan.team.map((t, i) => {
+    const a = agents.find((x) => x.name === t.agent || x.path.endsWith(`/${t.agent}.agent.md`));
+    if (a) return seat(a as RepoAgent, i, t);
+    const b = builtin.find((m) => m.agent === t.agent);
+    if (!b) throw new Error(`${where}: unknown agent ${t.agent}`);
+    return { ...b, ...(t.veto !== undefined ? { veto: t.veto } : {}), ...(t.duty ? { duty: t.duty } : {}), ...(t.brief ? { brief: t.brief } : {}) };
+  });
+  const nicks = team.map((m) => m.nick.toLowerCase());
+  const dup = nicks.find((n, i) => nicks.indexOf(n) !== i);
+  if (dup) throw new Error(`${where}: two seats share the nick ${dup}`);
+  return team;
+}
+
+/** No plan: keep a voice for user value, at least three seats so a majority means something, and at most two vetoes. */
+export function autoTeam(team: MemberConfig[]): MemberConfig[] {
+  const builtin = loadConfig().squads.product.team;
+  if (!team.some((m) => /product/i.test(m.role))) team.push(builtin.find((m) => m.agent === "pm-bot")!);
+  for (const fill of ["api-bot", "qa-bot"]) if (team.length < 3) team.push(builtin.find((m) => m.agent === fill)!);
+  let vetoes = 0;
+  for (const m of team) if (m.veto && ++vetoes > 2) m.veto = false;
+  return team;
+}
+
+/** Stores an external squad (from a repository or a marketplace plugin) next to the built-in ones. */
+export function registerSquad(key: string, squad: SquadConfig): void {
+  mkdirSync(join(ROOT, ".roundtable"), { recursive: true });
+  const all = existsSync(REPO_SQUADS_PATH) ? (JSON.parse(readFileSync(REPO_SQUADS_PATH, "utf8")) as Record<string, SquadConfig>) : {};
+  all[key] = squad;
+  writeFileSync(REPO_SQUADS_PATH, JSON.stringify(all, null, 2) + "\n");
 }

@@ -19,6 +19,7 @@
     "nick": "MediatorBot"
   },
   "squad": "product",
+  "marketplaces": ["."],
   "squads": {
     "product": {
       "label": "Product squad",
