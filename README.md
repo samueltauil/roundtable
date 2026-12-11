@@ -123,7 +123,7 @@ Lessons are stored per agent in `.roundtable/lessons/` (git-ignored), separate f
 
 ## From decision to spec
 
-A decision is only useful if someone can build and test it. After the vote, the team runs the spec-driven loop from the [Spec-Driven Delivery workshop](https://github.com/samueltauil/spec-driven-delivery-workshop): **AI drafts, humans decide.**
+A decision is only useful if someone can build and test it. After the vote, the team turns it into a spec with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and [Gherkin](https://cucumber.io/docs/gherkin/reference/). The rule is **AI drafts, humans decide.**
 
 1. **Owners draft.** Each owner calls `specify` for the items they own: one rule with `MUST` or `SHALL`, plus one or two GIVEN/WHEN/THEN scenarios with fictional example data. The tool refuses a rule without `MUST`/`SHALL` or a scenario without a concrete THEN, so the agent fixes it, just as strict validation would make it.
 2. **QABot challenges.** QABot adds edge-case scenarios (`edge_case`): empty input, duplicates, races and failures.
