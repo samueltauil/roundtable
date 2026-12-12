@@ -97,43 +97,6 @@ The demo app is a thin orchestrator. **Everything about *who the agents are and 
 
 ## 3. Target architecture
 
-```mermaid
-flowchart LR
-  subgraph Audience
-    A1[Issue form<br/>idea submission]
-    A2[Browser / IRC client<br/>watch + heckle]
-  end
-  subgraph Orchestrator["apps/orchestrator (Copilot SDK, Node/TS)"]
-    FC[Floor control<br/>turn scheduler]
-    LED[Position ledger<br/>deterministic consensus]
-    S1[PM session]
-    S2[API session]
-    S3[UI session]
-    S4[QA session]
-    S5[Review session]
-    S6[Mediator session]
-    S7[Coder session<br/>git worktree]
-    REL[GitHub event relay<br/>GitHubBot/BuildBot/ReleaseBot]
-  end
-  BUS[(Channel event bus)]
-  UI[apps/web<br/>IRC-style UI + ledger board]
-  IRC[(Optional Ergo IRC)]
-  MCP[roundtable-mcp<br/>say/propose/object/vote]
-  GH[(GitHub: issues, PRs,<br/>Actions, code review, Pages)]
-  CA[Copilot cloud agent]
-
-  A1 --> GH --> REL
-  A2 <--> BUS
-  S1 & S2 & S3 & S4 & S5 & S6 & S7 -->|tool calls| MCP --> BUS
-  FC --> S1 & S2 & S3 & S4 & S5
-  BUS --> LED --> FC
-  BUS <--> UI
-  BUS <--> IRC
-  S7 -->|push, PR| GH
-  GH --> CA --> GH
-  REL --> BUS
-```
-
 **Design principles**
 - **Files define behavior; code defines flow.** Personas, rules and guardrails live in `.github/`. The orchestrator only schedules turns, records state and relays events.
 - **Independent minds.** Each agent has its own SDK session and context. It only sees the shared channel transcript plus its own evidence tools.

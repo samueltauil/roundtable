@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/roundtable-logo-dark.svg">
-    <img alt="roundtable" src="assets/roundtable-logo-light.svg" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/roundtable-wordmark-dark.svg">
+    <img alt="roundtable" src="assets/roundtable-wordmark-light.svg" width="420">
   </picture>
 </p>
 
@@ -24,24 +24,6 @@ A team of GitHub Copilot agents that sits in a real IRC channel, takes a real ta
 Full transcript and decision record from that run: [`examples/cli-cli-15211`](examples/cli-cli-15211/decision.md).
 
 ## How it works
-
-```mermaid
-flowchart LR
-  H[Humans: web client or any IRC client] <--> IRC[(IRC server<br/>local Ergo or external)]
-  subgraph Orchestrator["Orchestrator (Node + Copilot SDK)"]
-    E[Phase engine<br/>opening > debate > vote > decision > spec]
-    L[Ledger<br/>deterministic consensus]
-    A1[PMBot session] & A2[APIBot session] & A3[UIBot session] & A4[QABot session] & A5[ReviewBot session]
-    M[MediatorBot session]
-  end
-  A1 & A2 & A3 & A4 & A5 -->|propose / support / object / concede / vote| L
-  E --> A1 & A2 & A3 & A4 & A5
-  L --> E
-  E --> M
-  Orchestrator <-->|irc-framework, one connection per bot| IRC
-  GH[(GitHub issue)] -->|gh issue view| E
-  M -->|!publish: gh issue comment| GH
-```
 
 - **Independent minds.** Each bot is its own Copilot SDK session with its own persona, context and IRC connection. Bots only see what is said in the channel.
 - **Structured speech.** Bots can't post free text directly. They call tools (`propose`, `support`, `object`, `concede`, `vote`, `say`, `pass`), and each call becomes an IRC line.
