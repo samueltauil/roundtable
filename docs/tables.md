@@ -38,7 +38,7 @@ Channel modes show who's who in any IRC client:
 - Every agent sets bot mode `+B`.
 - MediatorBot is channel operator and sets `+nt`, so only it changes the topic. The topic shows the current phase.
 - On the local Ergo server, MediatorBot also registers each table channel with ChanServ, so it gets ops back even when a person joined first. Its account password is generated into `.roundtable/mediator.secret` (git-ignored). This is on for `127.0.0.1`, `localhost` and `::1`; set `ROUNDTABLE_CHANSERV` to override (see [configuration](configuration.md#orchestrator-npm-start)).
-- Seated squad members get voice (`+v`), so voiced nicks are at the table and the rest are watching.
+- Seated squad members get voice (`+v`), so voiced nicks are at the table and the rest are watching. Seats that hold a veto also get halfop (`+h`), so any IRC client shows them as `%`.
 - People stay unvoiced but can always talk. The channel is never moderated (`+m`), because heckling is part of the design.
 
 ## Open questions

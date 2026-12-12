@@ -27,10 +27,12 @@ export interface Connection {
   in(channel: string): ChannelBot;
 }
 
-/** Channel moderation done by MediatorBot: voice seated bots, devoice the ones that leave the seats. */
+/** Channel moderation done by MediatorBot: voice seated bots, devoice the ones that leave the seats, and mark
+ *  veto seats with halfop (%), so any IRC client shows who can block. */
 export interface Moderator {
   voice(channel: string, nicks: string[]): void;
   devoice(channel: string, nicks: string[]): void;
+  veto?(channel: string, nicks: string[], on: boolean): void;
 }
 
 interface Pooled {
@@ -46,7 +48,7 @@ interface Pooled {
 export class BotPool {
   private readonly pool = new Map<string, Pooled>();
   /** table -> channel and seated nicks (base nicks, as in the squad config). */
-  private readonly seats = new Map<string, { channel: string; nicks: Set<string>; settled?: boolean }>();
+  private readonly seats = new Map<string, { channel: string; nicks: Set<string>; vetoes: Set<string>; settled?: boolean }>();
 
   constructor(
     private readonly connect: (m: MemberConfig) => Promise<Connection>,
@@ -56,10 +58,15 @@ export class BotPool {
   /** Seats a team at a table: connects newcomers, joins them to the channel and releases those who left. */
   async seat(table: string, channel: string, team: MemberConfig[]): Promise<Map<string, ChannelBot>> {
     const wanted = new Set(team.map((m) => m.nick));
-    const before = this.seats.get(table)?.nicks ?? new Set<string>();
-    this.seats.set(table, { channel, nicks: wanted });
+    const vetoes = new Set(team.filter((m) => m.veto).map((m) => m.nick));
+    const prev = this.seats.get(table);
+    const before = prev?.nicks ?? new Set<string>();
+    this.seats.set(table, { channel, nicks: wanted, vetoes });
     const leaving = [...before].filter((n) => !wanted.has(n));
-    this.moderator?.devoice(channel, leaving.map((n) => this.pool.get(n)?.ready?.nick ?? n));
+    const live = (n: string) => this.pool.get(n)?.ready?.nick ?? n;
+    this.moderator?.devoice(channel, leaving.map(live));
+    const lostVeto = [...(prev?.vetoes ?? [])].filter((n) => !vetoes.has(n));
+    if (lostVeto.length) this.moderator?.veto?.(channel, lostVeto.map(live), false);
     for (const n of leaving) this.release(n, table, channel);
 
     const out = new Map<string, ChannelBot>();
@@ -92,6 +99,7 @@ export class BotPool {
     if (seat?.nicks !== wanted) throw new Error(`the seats at table ${table} changed while seating`);
     seat.settled = true;
     this.moderator?.voice(channel, [...out.values()].map((b) => b.nick));
+    this.markVetoes(channel, seat);
     return out;
   }
 
@@ -116,21 +124,35 @@ export class BotPool {
 
   /** The live IRC nicks seated at the table in this channel (once seating finished). */
   seatedNicks(channel: string): string[] {
-    const c = channel.toLowerCase();
-    const s = [...this.seats.values()].find((x) => x.settled && x.channel.toLowerCase() === c);
+    const s = this.settledSeat(channel);
     return s ? [...s.nicks].flatMap((n) => this.pool.get(n)?.ready?.nick ?? []) : [];
   }
 
   /** A nick joined a channel (reconnect, netsplit, manual rejoin): voice it again if it is seated there. */
   rejoined(channel: string, nick: string): void {
     const n = nick.toLowerCase();
-    if (this.seatedNicks(channel).some((s) => s.toLowerCase() === n)) this.moderator?.voice(channel, [nick]);
+    if (!this.seatedNicks(channel).some((s) => s.toLowerCase() === n)) return;
+    this.moderator?.voice(channel, [nick]);
+    const seat = this.settledSeat(channel);
+    if (seat && [...seat.vetoes].some((v) => this.pool.get(v)?.ready?.nick.toLowerCase() === n)) this.moderator?.veto?.(channel, [nick], true);
   }
 
   /** The moderator regained ops in a channel: voice everyone seated there. */
   revoice(channel: string): void {
     const nicks = this.seatedNicks(channel);
     if (nicks.length) this.moderator?.voice(channel, nicks);
+    const seat = this.settledSeat(channel);
+    if (seat) this.markVetoes(channel, seat);
+  }
+
+  private markVetoes(channel: string, seat: { vetoes: Set<string> }): void {
+    const nicks = [...seat.vetoes].flatMap((n) => this.pool.get(n)?.ready?.nick ?? []);
+    if (nicks.length) this.moderator?.veto?.(channel, nicks, true);
+  }
+
+  private settledSeat(channel: string) {
+    const c = channel.toLowerCase();
+    return [...this.seats.values()].find((x) => x.settled && x.channel.toLowerCase() === c);
   }
 
   /** Tables seating this nick. */

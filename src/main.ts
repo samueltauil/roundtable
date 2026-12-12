@@ -85,7 +85,11 @@ const pool = new BotPool(
     await bot.connect();
     return bot;
   },
-  { voice: (channel, nicks) => mediator.voice(channel, nicks), devoice: (channel, nicks) => mediator.voice(channel, nicks, false) },
+  {
+    voice: (channel, nicks) => mediator.voice(channel, nicks),
+    devoice: (channel, nicks) => mediator.voice(channel, nicks, false),
+    veto: (channel, nicks, on) => mediator.halfop(channel, nicks, on),
+  },
 );
 
 // Seated bots get their voice back when they rejoin, and everyone seated when MediatorBot regains ops.

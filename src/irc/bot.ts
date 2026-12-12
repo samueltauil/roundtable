@@ -276,10 +276,19 @@ export class IrcBot {
 
   /** Gives (or takes) voice, a few nicks per MODE line. Needs ops; without them this does nothing. */
   voice(channel: string, nicks: string[], on = true): void {
+    this.memberMode(channel, "v", nicks, on);
+  }
+
+  /** Gives (or takes) halfop (%), which marks the seats that hold a veto. Needs ops. */
+  halfop(channel: string, nicks: string[], on = true): void {
+    this.memberMode(channel, "h", nicks, on);
+  }
+
+  private memberMode(channel: string, letter: "v" | "h", nicks: string[], on: boolean): void {
     if (!this.hasOps(channel)) return;
     for (let i = 0; i < nicks.length; i += 4) {
       const batch = nicks.slice(i, i + 4);
-      this.client.raw("MODE", channel, `${on ? "+" : "-"}${"v".repeat(batch.length)}`, ...batch);
+      this.client.raw("MODE", channel, `${on ? "+" : "-"}${letter.repeat(batch.length)}`, ...batch);
     }
   }
 

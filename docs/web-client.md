@@ -15,7 +15,7 @@ Before a debate, the board shows:
 ![Start screen with the task box and squad cards](images/start.png)
 
 - **The task box.** Describe an idea, or switch to **Use a GitHub issue** and paste `owner/repo#123` or an issue URL, then click **Start debate**.
-- **Squad cards**, grouped by marketplace. Picking a card shows a seat line with **Undo**; nothing is installed or seated until you click **Start debate**. Groups collapse, and the app remembers which ones you closed.
+- **Squad cards**, grouped by marketplace. Installed squads list their seats as IRC nicks: `%` votes and can veto, `+` votes. Picking a card shows a seat line with **Undo**; nothing is installed or seated until you click **Start debate**. Groups collapse, and the app remembers which ones you closed.
 - **Load repo squad**, to seat a repository's own custom agents, and **Build squad**, to ask Copilot for a new squad. While Copilot builds a squad, the board shows each member as it's added. See [squads](squads.md).
 
 ## The board
@@ -58,7 +58,7 @@ The pills in the header switch between [tables](tables.md). Each pill shows a ph
 
 ## Members
 
-MediatorBot is marked as operator, the seated squad as "at the table", and everyone else is dimmed as "watching".
+The chat header lists the channel's members with their IRC prefixes, the same ones the cards use: `@MediatorBot` moderates, `%` marks seats that can veto and `+` the other seats. Everyone else is counted as "watching"; hover the count to see who.
 
 ## Squads panel
 

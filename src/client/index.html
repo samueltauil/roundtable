@@ -58,7 +58,7 @@
   .tbl.on .tbl-go { color: var(--text); }
   .tbl-go .sq { font-weight: 500; color: var(--dim); font-size: 12px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 .tbl:not(.on) .tbl-go .sq { display: none; }
-@media (max-width: 1500px) { .tbl-go .sq, .tbl-add .t { display: none; } .tbl-go { padding: 4px 9px; } .tbl-add { padding: 4px 8px; } }
+@media (max-width: 1500px) { .tbl-go .sq { display: none; } .tbl-go { padding: 4px 9px; } .tbl-add { padding: 4px 8px; } }
   .tbl.on .tbl-go .sq { color: var(--muted); }
   /* Narrow: the switcher gets its own thin full-width strip under the header instead of being squeezed */
   @media (max-width: 1100px) {
@@ -94,8 +94,11 @@
   .tbl-sq label { display: flex; align-items: baseline; gap: 8px; padding: 6px; border-radius: 3px; cursor: pointer; font-weight: 400; color: var(--text); font-size: 13px; }
   .tbl-sq label:hover { background: var(--raised); }
   .tbl-sq label:has(input:checked) { background: var(--brand-bg); }
-  .tbl-sq input { accent-color: var(--brand); margin: 0; flex: none; transform: translateY(1px); }
-  .tbl-sq .d { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+  .tbl-pop .tbl-sq input { appearance: none; width: 12px; height: 12px; padding: 0; margin: 0; flex: none; border: 1.5px solid var(--muted); border-radius: 2px; background: none; transform: translateY(1px); }
+  .tbl-pop .tbl-sq input:checked { border-color: var(--brand); background: var(--brand); box-shadow: inset 0 0 0 2px var(--inset); }
+  .tbl-pop .tbl-sq input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .tbl-sq .d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 11.5px; line-height: 1.35; margin-top: 2px; }
+  .tbl-sq .d.nicks { display: flex; flex-wrap: wrap; gap: 0 8px; font: 600 11px/16px var(--mono); }
   .tbl-pop.danger { border-color: rgba(248,81,73,.55); }
   .toast { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 50; background: var(--raised); border: 1px solid var(--border-strong); border-radius: 2px; padding: 6px 14px; font-size: 13px; color: var(--text); box-shadow: var(--shadow); animation: fade .15s ease-out; }
   .toast[hidden] { display: none; }
@@ -330,7 +333,15 @@
   .squad-card .sl { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .squad-card .sl .mtag { flex: none; white-space: nowrap; margin-top: 1px; line-height: 16px; }
   .squad-card .sd { font-size: 12px; color: var(--muted); line-height: 1.35; }
-  .squad-card .avs { display: flex; gap: 3px; }
+  .squad-card .nicks { display: flex; flex-wrap: wrap; align-content: start; gap: 2px 10px; font: 600 12px/18px var(--mono); white-space: normal; }
+  /* IRC nicks with their channel prefix, shared by cards, the chat header, the squad drawer and the table popover. */
+  .nk { font-family: var(--mono); font-weight: 600; color: var(--c); white-space: nowrap; } .nk b { font: inherit; color: var(--dim); margin-right: 1px; } .nk.vt b { color: var(--red); } .nk.op b { color: var(--brand); }
+  /* Every card has four parts (header, nicks or description, description or pills, source); subgrid lines them up across a row. */
+  .squads > .squad-card { grid-row: span 4; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; align-content: start; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+  .legend b { font: 700 12px var(--mono); color: var(--dim); margin-right: 5px; } .legend b.vt { color: var(--red); } .legend b.op { color: var(--brand); }
+  .legend .note { color: var(--dim); }
+  .squad-card > .pid { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .squad-card .sl .pn { display: inline-flex; align-items: center; gap: 6px; }
   .squad-card .sl .pn .ic { color: var(--iris); }
   .squad-card .pid { font-size: 11px; color: var(--dim); }
@@ -341,7 +352,6 @@
   .mkt { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; background: var(--chip); border: 1px solid var(--border); border-radius: 2px; padding: 3px 10px 3px 8px; }
   .mkt .ic { color: var(--iris); } .mkt small { color: var(--dim); font-weight: 500; }
   .hint { color: var(--muted); font-size: 13px; }
-  .squad-card .avs .av { width: 22px; height: 22px; font-size: 7px; }
   .hero h3 { margin: 26px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .hero h3 .ic { color: var(--brand); }
   .seat-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-left: 10px; border-left: 2px solid transparent; color: var(--muted); font-size: 13px; line-height: 22px; min-width: 0; }
@@ -349,8 +359,7 @@
   .seat-line.on { border-left-color: var(--brand); } .seat-line.on > .ic { color: var(--brand); }
   .seat-line .sl-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .seat-line b { color: var(--text); font-weight: 600; }
-  .seat-line .sl-avs { display: inline-flex; vertical-align: middle; margin: 0 6px 2px 4px; padding-left: 5px; }
-  .seat-line .sl-avs .av { width: 18px; height: 18px; font-size: 6.5px; border: 1.5px solid var(--panel); margin-left: -5px; }
+  .seat-line .sl-n { font: 600 11px var(--mono); color: var(--dim); margin-left: 4px; }
   .seat-line .link { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; }
   .seat-line .link:hover, .seat-line .link:focus-visible { text-decoration: underline; }
   .team-ask { display: flex; gap: 8px; margin-top: 10px; }
@@ -358,7 +367,7 @@
   .teamcard { max-width: 1600px; margin: 20px auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; box-shadow: var(--shadow); }
   .teamcard h1 { margin: 0 0 4px; font-size: 21px; }
   .teamcard .ask { color: var(--muted); margin: 0 0 16px; font-style: italic; }
-  .member-row { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); animation: slidein .4s ease-out; }
+  .member-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); animation: slidein .4s ease-out; }
   .member-row .av { width: 40px; height: 40px; font-size: 11px; }
   .member-row .nm { font-weight: 700; } .member-row .nm small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   .member-row .gl { font-size: 13px; color: #cfd6e3; }
@@ -387,17 +396,13 @@
   .offline { color: var(--muted); text-align: center; margin-top: 60px; }
 
   /* Chat */
-  .chat-head { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--panel); }
+  .chat-head { padding: 10px 18px; border-bottom: 1px solid var(--border); display: grid; gap: 4px; background: var(--panel); min-width: 0; }
+  .chat-head .ch-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+  .chat-head .ch-t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chat-head .squad { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
   .chat-head b { font-size: 14px; }
-  .chat-head .who { display: flex; }
-  .chat-head .who .av { width: 24px; height: 24px; font-size: 8px; border: 2px solid var(--panel); margin-left: -6px; }
-  .chat-head .who { align-items: center; gap: 10px; }
-  .chat-head .who .grp { display: flex; padding-left: 6px; }
-  .chat-head .who .av.op { box-shadow: 0 0 0 1.5px var(--brand); z-index: 1; }
-  .chat-head .who .grp.watch .av { opacity: .5; filter: saturate(.4); width: 20px; height: 20px; font-size: 7px; }
-  .chat-head .who .grp.watch { padding-left: 10px; border-left: 1px solid var(--border); }
-  .chat-head .who .lbl { font-size: 11px; color: var(--dim); margin-left: 6px; white-space: nowrap; }
+  .chat-head .who { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; font: 600 11.5px/18px var(--mono); min-height: 18px; }
+  .chat-head .watch { flex: none; font: 500 11px var(--mono); color: var(--dim); white-space: nowrap; cursor: default; }
   .log { overflow-y: auto; padding: 14px 18px; display: grid; align-content: start; gap: 4px; }
   .msg { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 8px 8px; border-radius: 4px; }
   .msg:hover { background: rgba(255,255,255,.025); }
@@ -492,14 +497,15 @@
   .pl-more { border: 0; background: none; color: var(--blue); font-size: 12.5px; padding: 0; justify-self: start; }
   .pl-detail { display: grid; gap: 10px; border-top: 1px dashed var(--border); padding-top: 10px; }
   .pl-detail h4 { margin: 0 0 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
-  .mem { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 5px 0; }
-  .mem .av { width: 26px; height: 26px; font-size: 10px; }
+  .mem { display: grid; grid-template-columns: 13ch 1fr auto; gap: 12px; align-items: center; min-height: 28px; padding: 2px 0; }
+  .mem .nk { font-size: 12.5px; }
   .mem .mn { font-weight: 650; font-size: 13.5px; } .mem .md { color: var(--muted); font-size: 12.5px; }
   .skills { display: flex; flex-wrap: wrap; gap: 6px; }
   .pl-err { color: #ff9b94; font-size: 12.5px; }
   .empty { color: var(--muted); font-size: 13.5px; text-align: center; padding: 30px 10px; border: 1px dashed var(--border); border-radius: var(--r); }
   .count-dot { font-size: 11px; font-weight: 800; background: var(--iris); color: #120d2a; border-radius: 2px; padding: 0 6px; line-height: 16px; }
-  .squad-card .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .squad-card .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+
   .market-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
   .pm-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 2px; }
   .pm-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--muted); font-size: 14px; font-weight: 650; display: inline-flex; gap: 7px; align-items: center; margin-bottom: -1px; }
@@ -598,7 +604,7 @@
   <main class="board" id="board" aria-live="polite"></main>
   <section class="chat" aria-label="Channel">
     <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Resize the chat" tabindex="0" title="Drag to resize. Double-click to reset."></div>
-    <div class="chat-head"><div><b id="chan">#roundtable</b><span class="squad" id="squadlabel"></span></div><div class="who" id="who"></div></div>
+    <div class="chat-head"><div class="ch-top"><div class="ch-t"><b id="chan">#roundtable</b><span class="squad" id="squadlabel"></span></div><span class="watch" id="watching"></span></div><div class="who" id="who"></div></div>
     <div class="log" id="log" role="log"></div>
     <div class="chat-foot">
       <form id="form" autocomplete="off">
@@ -670,6 +676,8 @@ function color(n) {
   return `hsl(${h % 360} 65% 68%)`;
 }
 const short = (n) => people[base(n)]?.short ?? BOTS[base(n)]?.short ?? n.replace(/Bot$/, "").slice(0, 3).toUpperCase();
+/** A nick with its IRC channel prefix: @ moderates, % votes and can veto, + votes. */
+const nick = (n, px = "", c = color(n), tip = "") => `<span class="nk ${px === "%" ? "vt" : px === "@" ? "op" : ""}" style="--c:${esc(c)}"${tip ? ` title="${esc(tip)}"` : ""}><b>${px}</b>${esc(n)}</span>`;
 const av = (n, cls = "") => `<div class="av ${cls}" style="--c:${color(n)}" title="${esc(n)}">${esc(short(n))}</div>`;
 const strip = (s) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d\x1f]/g, "");
 const linkify = (h) => h.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
@@ -731,7 +739,7 @@ function fadeEdges(list) {
 }
 /** Squads a new table can seat: installed ones first, then every squad in the marketplaces, as loaded just now. */
 function squadChoices() {
-  const installed = Object.entries(catalog?.squads ?? {}).map(([id, sq]) => ({ id, label: sq.label, desc: sq.description ?? "" }));
+  const installed = Object.entries(catalog?.squads ?? {}).map(([id, sq]) => ({ id, label: sq.label, desc: sq.description ?? "", team: sq.team }));
   const market = allPlugins().filter((p) => !catalog?.squads?.[p.id] && isTeam(p)).map((p) => ({ id: p.id, label: p.name, desc: p.description ?? "", market: p.market }));
   return { installed, market };
 }
@@ -739,7 +747,7 @@ function squadList() {
   if (tbl.loading) return `<div class="note">Loading squads from your marketplaces…</div>`;
   const { installed, market } = squadChoices();
   if (!installed.length && !market.length) return `<div class="note">No squads found. Add a marketplace in the Squads panel.</div>`;
-  const row = (s) => `<label><input type="radio" name="tbl-squad" value="${esc(s.id)}" ${tbl.squad === s.id ? "checked" : ""} required><span>${esc(s.label)}${s.market ? ` <span class="mono" style="color:var(--dim);font-size:11px">· ${esc(s.market)}</span>` : ""}<span class="d">${esc(s.desc.slice(0, 110))}</span></span></label>`;
+  const row = (s) => `<label><input type="radio" name="tbl-squad" value="${esc(s.id)}" ${tbl.squad === s.id ? "checked" : ""} required><span>${esc(s.label)}${s.market ? ` <span class="mono" style="color:var(--dim);font-size:11px">· ${esc(s.market)}</span>` : ""}${s.team?.length ? `<span class="d nicks">${s.team.map((m) => nick(m.nick, m.veto ? "%" : "+", m.color ?? color(m.nick))).join("")}</span>` : `<span class="d" title="${esc(s.desc)}">${esc(s.desc)}</span>`}</span></label>`;
   return (installed.length ? `<div class="grp">Installed</div>${installed.map(row).join("")}` : "") +
     (market.length ? `<div class="grp">From marketplaces · installed when the table opens</div>${market.map(row).join("")}` : "");
 }
@@ -1051,7 +1059,7 @@ const allPlugins = () => (market?.marketplaces ?? []).flatMap((m) => m.plugins.m
 const isTeam = (p) => p.installed || pm.insp[p.id]?.canSeat || (p.squad && pm.insp[p.id]?.canSeat !== false);
 function teamPills(p) {
   const i = pm.insp[p.id];
-  if (p.installed) return `<span class="pill team">${ic("person")} ${p.installed.team.length} seats</span>${p.installed.skills.length ? `<span class="pill skill">${ic("book")} ${p.installed.skills.length} skill${p.installed.skills.length === 1 ? "" : "s"}</span>` : ""}`;
+  if (p.installed) return `<span class="pill team">${ic("person")} ${p.installed.team.length} agent${p.installed.team.length === 1 ? "" : "s"}</span>${p.installed.skills.length ? `<span class="pill skill">${ic("book")} ${p.installed.skills.length} skill${p.installed.skills.length === 1 ? "" : "s"}</span>` : ""}`;
   if (!i) return `<span class="pill none">checking</span>`;
   const a = i.agents.filter((x) => !x.hidden).length;
   return `${a ? `<span class="pill team">${ic("person")} ${a} agent${a === 1 ? "" : "s"}</span>` : ""}${i.skills.length ? `<span class="pill skill">${ic("book")} ${i.skills.length} skill${i.skills.length === 1 ? "" : "s"}</span>` : ""}${i.canSeat ? "" : `<span class="pill none" title="${esc(i.reason)}">no members</span>`}`;
@@ -1184,7 +1192,7 @@ function pluginRow(p, active) {
   const open = pm.expanded.has(p.id);
   const canSeat = p.installed || i?.canSeat !== false;
   const tags = [
-    seated ? `<span class="pill seat">${ic("table")} at the table</span>` : elsewhere.length ? `<span class="pill seat" title="Seated at ${esc(elsewhere.join(", "))}">${ic("table")} at ${esc(elsewhere[0])}</span>` : p.installed ? `<span class="pill ok">${ic("check")} installed${p.installed.version ? ` v${esc(p.installed.version)}` : ""}</span>` : "",
+    seated ? `<span class="pill seat">${ic("table")} at the table</span>` : elsewhere.length ? `<span class="pill seat" title="Seated at ${esc(elsewhere.join(", "))}">${ic("table")} at ${esc(elsewhere[0])}</span>` : p.installed ? `<span class="pill ok">${ic("check")} installed</span>` : "",
     p.update ? `<span class="pill warn">${ic("up")} v${esc(p.version)} available</span>` : "",
   ].join("");
   const b = (act, text, cls = "", dis = false, tip = "") => `<button class="btn mini ${cls}" data-pm="${act}" data-id="${esc(p.id)}" ${dis || busy ? "disabled" : ""} ${tip ? `title="${esc(tip)}"` : ""}>${text}</button>`;
@@ -1194,12 +1202,12 @@ function pluginRow(p, active) {
        p.update ? b("update", `${ic("up")} Update`) : "",
        b("uninstall", `${ic("trash")}`, "ghost", seated || elsewhere.length > 0, seated ? "Seat another squad first" : elsewhere.length ? `Seated at ${elsewhere.join(", ")}: close that table or seat another squad first` : "Uninstall")].join("");
   const members = p.installed
-    ? p.installed.team.map((t) => `<div class="mem"><div class="av" style="--c:${esc(t.color ?? color(t.nick))}">${esc(t.short ?? short(t.nick))}</div><div><div class="mn">${esc(t.nick)}</div><div class="md">${esc(t.role)}</div></div><div>${t.veto ? `<span class="mtag veto">${ic("veto")} veto</span>` : ""}${t.duty ? ` <span class="mtag">${t.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}</div></div>`).join("")
-    : (i?.agents ?? []).map((a) => `<div class="mem"><div class="av" style="--c:${color(a.name)}">${esc(a.name.slice(0, 2).toUpperCase())}</div><div><div class="mn">${esc(a.name)}</div><div class="md">${esc((a.description || "No description").slice(0, 160))}</div></div><div>${a.hidden ? `<span class="mtag" title="disable-model-invocation: true">not seated</span>` : ""}</div></div>`).join("");
+    ? p.installed.team.map((t) => `<div class="mem">${nick(t.nick, t.veto ? "%" : "+", t.color ?? color(t.nick), t.veto ? "Votes and can veto" : "Votes")}<div class="md">${esc(t.role)}</div><div>${t.duty ? `<span class="mtag">${t.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}</div></div>`).join("")
+    : (i?.agents ?? []).map((a) => `<div class="mem">${nick(a.name)}<div class="md">${esc(a.description || "No description")}</div><div>${a.hidden ? `<span class="mtag" title="disable-model-invocation: true">not seated</span>` : ""}</div></div>`).join("");
   const skills = i?.skills?.length ? i.skills.map((s) => `<span class="pill skill" title="${esc(s.description)}">${ic("book")} ${esc(s.name)}</span>`).join("")
     : p.installed?.skills?.length ? p.installed.skills.map((s) => `<span class="pill skill">${ic("book")} ${esc(s)}</span>`).join("") : "";
   const detail = open ? `<div class="pl-detail">
-      ${members ? `<div><h4>${p.installed ? "Seats at the table" : "Members (custom agents)"}</h4>${members}</div>` : `<div class="md hint">${i ? "No custom agents, so nobody to seat." : "Reading the plugin…"}</div>`}
+      ${members ? `<div><h4>${p.installed ? "Seats · % votes and can veto · + votes" : "Members (custom agents)"}</h4>${members}</div>` : `<div class="md hint">${i ? "No custom agents, so nobody to seat." : "Reading the plugin…"}</div>`}
       ${skills ? `<div><h4>Shared skills · every member gets these</h4><div class="skills">${skills}</div></div>` : ""}
       ${p.keywords?.length ? `<div class="skills">${p.keywords.map((k) => `<span class="pill none">${esc(k)}</span>`).join("")}</div>` : ""}
       ${i?.warnings?.length ? `<div class="pl-err">${i.warnings.map(esc).join("<br>")}</div>` : ""}
@@ -1409,12 +1417,12 @@ function squadTeam(id, s) {
 function pickNote(s) {
   const seated = s?.squad?.name ?? curTable()?.squad?.name;
   const seatedLabel = s?.squad?.label ?? curTable()?.squad?.label ?? (seated ? squadName(seated) : "");
-  const avs = (id) => { const t = squadTeam(id, s); return t.length ? `<span class="sl-avs">${t.slice(0, 6).map((n) => av(n)).join("")}</span>` : ""; };
+  const count = (id) => { const n = squadTeam(id, s).length; return n ? ` <span class="sl-n">${n} seats</span>` : ""; };
   if (chosenSquad && chosenSquad !== seated) {
     const installed = !!catalog?.squads?.[chosenSquad];
-    return `<div class="seat-line on" title="${installed ? "Takes the seats" : "Installed and seated"} when you start the debate">${ic("table")}<span class="sl-txt">Squad ${avs(chosenSquad)}<b>${esc(squadName(chosenSquad))}</b>${seated ? ` · replaces ${esc(seatedLabel)}` : ""} · <button class="link" data-unpick>Undo</button></span></div>`;
+    return `<div class="seat-line on" title="${installed ? "Takes the seats" : "Installed and seated"} when you start the debate">${ic("table")}<span class="sl-txt">Next squad: <b>${esc(squadName(chosenSquad))}</b>${count(chosenSquad)}${seated ? ` · replaces ${esc(seatedLabel)}` : ""} · <button class="link" data-unpick>Undo</button></span></div>`;
   }
-  return seated ? `<div class="seat-line">${ic("table")}<span class="sl-txt">At the table: ${avs(seated)}<b>${esc(seatedLabel)}</b> · <button class="link" data-goto-squads>change below</button></span></div>` : "";
+  return seated ? `<div class="seat-line">${ic("table")}<span class="sl-txt">Squad: <b>${esc(seatedLabel)}</b>${count(seated)} · <button class="link" data-goto-squads>change below</button></span></div>` : "";
 }
 
 function squadCards(s) {  if (!catalog) return `<div class="thinking">Loading squads</div>`;
@@ -1423,13 +1431,19 @@ function squadCards(s) {  if (!catalog) return `<div class="thinking">Loading sq
   if (!installed.length) return `<div class="thinking">Installing the default squad from the marketplace</div>`;
   return `<div class="squads">${installed.map(([name, sq]) => {
     const n = sq.team.length;
-    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source?.local ? `<span class="mtag ${sq.source.local.contribution ? "new" : "local"}" title="${sq.source.local.contribution ? `Proposed to ${esc(sq.source.local.contribution.repo)}` : "Saved only on this machine. Manage it in Squads > Local squads."}">${sq.source.local.contribution ? `${ic("pr")} PR #${sq.source.local.contribution.number}` : `${ic("pin")} local only`}</span> ` : sq.source?.plugin ? `<span class="mtag new">${ic("plugin")} ${esc(sq.source.plugin)}</span> ` : sq.source?.repo ? `<span class="mtag new">${ic("repo")} ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
+    const what = (m) => `${m.nick}, ${m.role || "member"}${m.veto ? ", can veto" : ""}${m.duty ? `, ${m.duty === "edge-cases" ? "adds edge cases" : "checks readiness"}` : ""}`;
+    const roster = `<span class="nicks" role="list" aria-label="${esc(`${n} seats`)}">${sq.team.map((m) => `<span class="nk ${m.veto ? "vt" : ""}" role="listitem" style="--c:${esc(m.color ?? color(m.nick))}" title="${esc(what(m))}"><b>${m.veto ? "%" : "+"}</b>${esc(m.nick)}</span>`).join("")}</span>`;
+    const src = sq.source?.local
+      ? `<span class="mtag ${sq.source.local.contribution ? "new" : "local"}" title="${sq.source.local.contribution ? `Proposed to ${esc(sq.source.local.contribution.repo)}` : "Saved only on this machine. Manage it in Squads > Local squads."}">${sq.source.local.contribution ? `${ic("pr")} PR #${sq.source.local.contribution.number}` : `${ic("pin")} local only`}</span>`
+      : sq.source?.plugin ? `<span class="pid mono">${esc(sq.source.plugin)}</span>` : sq.source?.repo ? `<span class="pid mono">${ic("repo")} ${esc(sq.source.repo)}</span>` : "";
+    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag" title="${Math.floor(n / 2) + 1} of ${n} is a majority">${n} seats</span></span>${roster}<span class="sd">${esc(sq.description ?? "")}</span>${src || "<span></span>"}</button>`;
   }).join("")}</div>
+  <p class="legend"><span><b class="vt">%</b> votes and can veto</span><span><b>+</b> votes</span><span><b class="op">@</b> MediatorBot moderates</span><span class="note">Same IRC prefixes as the channel's member list</span></p>
   <form class="team-ask" id="repo-ask"><input id="repo-input" placeholder="owner/repo: seat a repository's own .github/agents" aria-label="Load a squad from a repository"><button class="btn" type="submit">${ic("repo")} Load repo squad</button></form>`;
 }
 
 function memberRow(m) {
-  return `<div class="member-row">${av(m.nick)}<div><div class="nm">${esc(m.nick)}<small>${esc(m.role)}</small></div><div class="gl">${esc(m.goal)}</div></div><div class="tags">${m.veto ? `<span class="mtag veto">${ic("veto")} veto</span>` : ""}${m.duty ? `<span class="mtag">${m.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}${m.isNew ? `<span class="mtag new">new agent</span>` : m.brief ? `<span class="mtag new" title="Squad-specific behavior on top of the shared profile">custom brief</span>` : ""}</div></div>`;
+  return `<div class="member-row"><div><div class="nm">${nick(m.nick, m.veto ? "%" : "+", m.color ?? color(m.nick), m.veto ? "Votes and can veto" : "Votes")}<small>${esc(m.role)}</small></div><div class="gl">${esc(m.goal)}</div></div><div class="tags">${m.duty ? `<span class="mtag">${m.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}${m.isNew ? `<span class="mtag new">new agent</span>` : m.brief ? `<span class="mtag new" title="Squad-specific behavior on top of the shared profile">custom brief</span>` : ""}</div></div>`;
 }
 
 function designCard(t, designing) {
@@ -1627,23 +1641,25 @@ function addMsg(e) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
-/** Members arrive as {nick, modes} (or plain nicks from an older server). With modes, MediatorBot (+o) and the
- *  voiced squad sit at the table; everyone else is watching. Without modes it's one flat row like before. */
+/** Members arrive as {nick, modes} (or plain nicks from an older server). With modes, MediatorBot (@) and the
+ *  voiced squad (+, or % for veto seats) sit at the table; everyone else is watching. Without modes it's one flat row like before. */
 function setUsers(list) {
   const ms = (list ?? []).map((u) => (typeof u === "string" ? { nick: u, modes: [] } : { nick: u.nick, modes: u.modes ?? [] }));
-  const rank = (m) => (m.modes.some((x) => "qaoh".includes(x)) ? 0 : m.modes.includes("v") ? 1 : 2);
-  const tip = (m) => `${m.nick}${rank(m) === 0 ? " · moderator" : rank(m) === 1 ? " · at the table" : ms.some((x) => x.modes.includes("v")) ? " · watching" : ""}`;
-  const one = (m) => av(m.nick, rank(m) === 0 ? "op" : "").replace(`title="${esc(m.nick)}"`, `title="${esc(tip(m))}"`);
+  const rank = (m) => (m.modes.some((x) => "qao".includes(x)) ? 0 : m.modes.some((x) => "hv".includes(x)) ? 1 : 2);
+  const veto = (m) => rank(m) === 1 && m.modes.includes("h");
+  const tip = (m) => `${m.nick}${rank(m) === 0 ? " · @ moderator" : veto(m) ? " · % seated, can veto" : rank(m) === 1 ? " · + seated" : ms.some((x) => x.modes.includes("v")) ? " · watching" : ""}`;
+  const px = (m) => (rank(m) === 0 ? "@" : veto(m) ? "%" : rank(m) === 1 ? "+" : "");
+  const one = (m) => `<span class="nk ${rank(m) === 0 ? "op" : veto(m) ? "vt" : ""}" style="--c:${color(m.nick)}" title="${esc(tip(m))}"><b>${px(m)}</b>${esc(m.nick)}</span>`;
   if (!ms.some((m) => m.modes.includes("v"))) {
-    $("who").innerHTML = ms.slice(0, 10).map(one).join("");
-    $("who").title = ms.map((m) => m.nick).join(", ");
+    $("who").innerHTML = ms.map(one).join("");
+    $("watching").textContent = "";
     return;
   }
-  const seat = ms.filter((m) => rank(m) < 2).sort((a, b) => rank(a) - rank(b));
+  const seat = ms.filter((m) => rank(m) < 2).sort((a, b) => rank(a) - rank(b) || Number(veto(b)) - Number(veto(a)) || a.nick.localeCompare(b.nick));
   const watch = ms.filter((m) => rank(m) === 2);
-  $("who").title = "";
-  $("who").innerHTML = `<span class="grp" title="${esc(`At the table: ${seat.map((m) => m.nick).join(", ")}`)}">${seat.slice(0, 10).map(one).join("")}</span>`
-    + (watch.length ? `<span class="grp watch" title="${esc(`Watching: ${watch.map((m) => m.nick).join(", ")}`)}">${watch.slice(0, 4).map(one).join("")}${watch.length > 4 ? `<span class="lbl">+${watch.length - 4}</span>` : ""}<span class="lbl">watching</span></span>` : "");
+  $("who").innerHTML = seat.map(one).join("");
+  $("watching").textContent = watch.length ? `${watch.length} watching` : "";
+  $("watching").title = watch.length ? `Watching: ${watch.map((m) => m.nick).join(", ")}` : "";
 }
 
 /* ---------- Wiring ---------- */

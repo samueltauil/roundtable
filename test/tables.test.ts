@@ -65,7 +65,11 @@ function fakePool() {
       conns.set(m.nick, c);
       return c;
     },
-    { voice: (ch, n) => n.length && modes.push(`${ch} +${n.join(",")}`), devoice: (ch, n) => n.length && modes.push(`${ch} -${n.join(",")}`) },
+    {
+      voice: (ch, n) => n.length && modes.push(`${ch} +${n.join(",")}`),
+      devoice: (ch, n) => n.length && modes.push(`${ch} -${n.join(",")}`),
+      veto: (ch, n, on) => modes.push(`${ch} ${on ? "+" : "-"}h ${n.join(",")}`),
+    },
   );
   return { pool, conns, modes };
 }
@@ -173,6 +177,19 @@ test("seated bots get their voice back on rejoin, and everyone seated when the m
   modes.length = 0;
   pool.revoice("#rt-demo");
   assert.deepEqual(modes, ["#rt-demo +PMBot,APIBot,QABot"]);
+});
+
+test("veto seats get halfop, keep it on rejoin, and lose it when the new squad has no veto there", async () => {
+  const { pool, modes } = fakePool();
+  await pool.seat("demo", "#rt-demo", [member("PMBot"), { ...member("QABot"), veto: true }]);
+  assert.deepEqual(modes, ["#rt-demo +PMBot,QABot", "#rt-demo +h QABot"]);
+  modes.length = 0;
+  pool.rejoined("#rt-demo", "QABot");
+  pool.rejoined("#rt-demo", "PMBot");
+  assert.deepEqual(modes, ["#rt-demo +QABot", "#rt-demo +h QABot", "#rt-demo +PMBot"]);
+  modes.length = 0;
+  await pool.seat("demo", "#rt-demo", [member("PMBot"), member("QABot")]);
+  assert.deepEqual(modes, ["#rt-demo -h QABot", "#rt-demo +PMBot,QABot"]);
 });
 
 /** A channel view that records what reaches the channel and honours mute. */
