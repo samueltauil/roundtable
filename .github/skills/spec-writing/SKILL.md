@@ -1,6 +1,6 @@
 ---
 name: spec-writing
-description: How the roundtable team turns an agreed MVP into an OpenSpec change with Given/When/Then scenarios and a Ready to build recommendation. Use after the decision, when owners draft requirements and QABot and ReviewBot review them.
+description: How the roundtable squad turns an agreed MVP into an OpenSpec change with Given/When/Then scenarios and a Ready to build recommendation. Use after the decision, when owners draft requirements and QABot and ReviewBot review them.
 ---
 
 # Spec writing (OpenSpec and Gherkin)
@@ -10,7 +10,7 @@ AI drafts; humans decide. You write the spec, but only a person opens the Ready 
 ## Owners: call `specify` once per item you own
 - **Requirement**: one rule in one sentence, starting `System MUST` or `System SHALL` (capitals). State the behavior, not the implementation.
 - **Scenarios**: one or two, each with a concrete GIVEN (starting state with fictional example data), one WHEN (a single action or event) and a THEN a test can check (an observable outcome, never "works correctly").
-- Stay inside what the team agreed. Do not add scope the debate dropped; those are non-goals.
+- Stay inside what the squad agreed. Do not add scope the debate dropped; those are non-goals.
 - Never invent numbers, limits or capabilities nobody stated. If the rule depends on one, keep the scenario generic and let ReviewBot raise it.
 
 ## QABot: call `edge_case` on the requirements most likely to fail

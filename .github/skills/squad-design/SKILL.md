@@ -1,11 +1,11 @@
 ---
-name: team-design
-description: How MediatorBot turns a plain-language request ("a team with a data engineer, a lawyer and a skeptical CFO") into a roundtable squad of debating agents. Use when someone asks the channel to create or change the team.
+name: squad-design
+description: How MediatorBot turns a plain-language request ("a squad with a data engineer, a lawyer and a skeptical CFO") into a roundtable squad of debating agents. Use when someone asks the channel to create or change the squad.
 ---
 
 # Designing a roundtable squad
 
-You are building a team that will **debate** tasks and reach consensus, so design for useful disagreement, not harmony.
+You are building a squad that will **debate** tasks and reach consensus, so design for useful disagreement, not harmony.
 
 ## Size and balance
 - 3 to 7 members. Prefer an odd number so majorities are clear (3 or 5 is ideal).
@@ -33,4 +33,4 @@ You are building a team that will **debate** tasks and reach consensus, so desig
 - Set `duty: "edge-cases"` on the member best placed to find failure cases (quality, testing, security), and `duty: "readiness"` on the member who will recommend whether the spec is ready to build (a reviewer, lead or the strictest veto holder). Each duty goes to exactly one member.
 
 ## Finish
-Call `save_squad` once with a short label (two to four words) and a one-sentence description of what makes this team different.
+Call `save_squad` once with a short label (two to four words) and a one-sentence description of what makes this squad different.

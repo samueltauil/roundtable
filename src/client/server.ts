@@ -6,7 +6,7 @@ import { join } from "node:path";
 import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
-import { contributeTeam, contributionState, contributionTargets, deleteLocalTeam, localTeams, planContribution } from "../local-teams.ts";
+import { contributeSquad, contributionState, contributionTargets, deleteLocalSquad, localSquads, planContribution } from "../local-squads.ts";
 import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
 
 const cfg = loadConfig();
@@ -244,14 +244,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
         return json(200, { name: r.name, team: r.squad.team.map((t) => t.nick), skills: r.squad.skills?.length ?? 0, warnings: r.warnings, skipped: r.skipped });
       }
       if (op === "uninstall") {
-        if (activeSquad() === id) return json(409, { error: "this team is seated; switch teams first" });
+        if (activeSquad() === id) return json(409, { error: "this squad is seated; switch squads first" });
         return json(200, { removed: uninstallSquad(id) });
       }
     }
-    if (req.method === "GET" && path === "/api/local-teams") {
+    if (req.method === "GET" && path === "/api/local-squads") {
       const states = query.get("states") === "1";
       const teams = await Promise.all(
-        localTeams().map(async ([name, sq]) => ({
+        localSquads().map(async ([name, sq]) => ({
           name,
           label: sq.label,
           description: sq.description,
@@ -263,16 +263,16 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
       );
       return json(200, { teams, targets: await contributionTargets() });
     }
-    if (req.method === "POST" && path.startsWith("/api/local-teams/")) {
+    if (req.method === "POST" && path.startsWith("/api/local-squads/")) {
       const b = await readJson(req);
       const name = String(b.name ?? "");
       const marketplace = b.marketplace ? String(b.marketplace) : undefined;
-      const op = path.slice("/api/local-teams/".length);
+      const op = path.slice("/api/local-squads/".length);
       if (op === "plan") return json(200, await planContribution(name, marketplace));
-      if (op === "contribute") return json(200, await contributeTeam(name, marketplace));
+      if (op === "contribute") return json(200, await contributeSquad(name, marketplace));
       if (op === "delete") {
-        if (activeSquad() === name) return json(409, { error: "this team is at the table; seat another team first" });
-        deleteLocalTeam(name);
+        if (activeSquad() === name) return json(409, { error: "this squad is at the table; seat another squad first" });
+        deleteLocalSquad(name);
         return json(200, { deleted: name });
       }
     }

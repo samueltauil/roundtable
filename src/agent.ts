@@ -26,7 +26,7 @@ export function systemPrompt(nick: string, role: string, agentBody: string, extr
     sections: {
       identity: {
         action: "replace",
-        content: `You are ${nick}, the ${role} on an AI software team that collaborates in the IRC channel #roundtable.\n\n${agentBody}`,
+        content: `You are ${nick}, the ${role} in an AI software squad that collaborates in the IRC channel #roundtable.\n\n${agentBody}`,
       },
       tone: { action: "replace", content: loadTeamInstructions() },
       code_change_rules: { action: "remove" },
@@ -42,11 +42,11 @@ interface TurnState {
   proposals: number;
 }
 
-/** A debating team member: one independent Copilot SDK session plus one IRC connection. */
+/** A debating squad member: one independent Copilot SDK session plus one IRC connection. */
 export class TeamAgent {
   private session?: Session;
   private state: TurnState = { phase: "opening", actions: 0, proposals: 0 };
-  /** The OpenSpec draft the team writes after the decision; set by the roundtable before the spec phase. */
+  /** The OpenSpec draft the squad writes after the decision; set by the roundtable before the spec phase. */
   spec?: SpecDraft;
   /** Set on the one member who reviews readiness in the spec phase. */
   canRecommend = false;
@@ -77,7 +77,7 @@ export class TeamAgent {
     const veto = this.member.veto
       ? "\n\nYou hold a VETO: you may set blocking=true on an objection. Use it rarely."
       : "\n\nYou do not hold a veto; never set blocking=true.";
-    const brief = this.member.brief ? `\n\nIn this squad, the person who formed the team asked you to: ${this.member.brief}` : "";
+    const brief = this.member.brief ? `\n\nIn this squad, the person who formed the squad asked you to: ${this.member.brief}` : "";
     const learned = this.lessons?.prompt(this.member) ?? "";
     const skills = loadTeamSkills(this.cfg.squads[this.cfg.squad]?.skills);
     this.session = await client.createSession({

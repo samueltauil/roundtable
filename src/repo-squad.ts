@@ -1,4 +1,4 @@
-// A repository can bring its own team: its Copilot custom agents (.github/agents/*.agent.md) take seats
+// A repository can bring its own squad: its Copilot custom agents (.github/agents/*.agent.md) take seats
 // at the table, optionally arranged by a .github/roundtable.json squad file. Profiles are cached under
 // .roundtable/repos/<owner>__<repo>/ and the squad is registered in .roundtable/squads.json.
 import { execFile } from "node:child_process";
@@ -15,7 +15,7 @@ export const PALETTE = ["#79c0ff", "#56d4dd", "#e3b341", "#ff7b72", "#db61a2", "
 export interface RepoSquadFile {
   label?: string;
   description?: string;
-  team: { agent: string; veto?: boolean; duty?: "edge-cases" | "readiness"; brief?: string }[];
+  seats: { agent: string; veto?: boolean; duty?: "edge-cases" | "readiness"; brief?: string }[];
 }
 
 export interface RepoAgent {
@@ -105,7 +105,7 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
   }
 
   const squadText = await ghFile(repo, ".github/roundtable.json");
-  const squadFile = squadText ? (JSON.parse(squadText) as RepoSquadFile) : undefined;
+  const squadFile = squadText ? seatingPlan(JSON.parse(squadText) as RepoSquadFile) : undefined;
   const cfg = loadConfig();
   const taken = new Set<string>([cfg.mediator.nick.toLowerCase(), ...cfg.personas.map((m) => m.nick.toLowerCase())]);
   const skipped: string[] = [];
@@ -127,8 +127,8 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
   };
 
   let team: MemberConfig[];
-  if (squadFile?.team?.length) {
-    team = planTeam(squadFile, agents, (a, i, t) => fromRepo(a, i, t), ".github/roundtable.json");
+  if (squadFile?.seats?.length) {
+    team = planSeats(squadFile, agents, (a, i, t) => fromRepo(a, i, t), ".github/roundtable.json");
   } else {
     const chosen = pick?.length
       ? pick.map((p) => agents.find((a) => a.name === p) ?? (() => { throw new Error(`${repo} has no agent ${p}; agents: ${agents.map((a) => a.name).join(", ")}`); })())
@@ -138,12 +138,12 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
         });
     if (!pick?.length && chosen.length > 6)
       throw new Error(`${repo} has ${chosen.length} agents; pick up to 6, for example: !squad ${repo} ${chosen.slice(0, 3).map((a) => a.name).join(",")}`);
-    team = autoTeam(chosen.map((a, i) => fromRepo(a, i)));
+    team = autoSquad(chosen.map((a, i) => fromRepo(a, i)));
   }
   if (team.length < 2 || team.length > 7) throw new Error(`a squad needs 2 to 7 members; ${repo} gives ${team.length}`);
 
   const squad: SquadConfig = {
-    label: squadFile?.label ?? `${repo} team`,
+    label: squadFile?.label ?? `${repo} squad`,
     description:
       squadFile?.description ??
       `${repo}'s own Copilot agents (${team.filter((m) => m.profile).map((m) => m.agent).join(", ")})${team.some((m) => !m.profile) ? ` plus ${team.filter((m) => !m.profile).map((m) => m.nick).join(", ")}` : ""}.`,
@@ -154,17 +154,26 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
   return { name: repo, squad, skipped };
 }
 
-type PlanEntry = RepoSquadFile["team"][number] & Partial<Pick<MemberConfig, "nick" | "role" | "short" | "color">>;
+/** Seating plans used to call the seats array `team`; still read those. */
+export function seatingPlan<T extends { seats?: unknown[] }>(plan: T & { team?: unknown[] }): T {
+  if (plan.seats === undefined && Array.isArray(plan.team)) {
+    const { team, ...rest } = plan;
+    return { ...rest, seats: team } as unknown as T;
+  }
+  return plan;
+}
+
+type PlanEntry = RepoSquadFile["seats"][number] & Partial<Pick<MemberConfig, "nick" | "role" | "short" | "color">>;
 
 /** A seating plan: each entry names one of the package's agents, or a built-in roundtable persona such as pm-bot. */
-export function planTeam(
-  plan: { team: PlanEntry[] },
+export function planSeats(
+  plan: { seats: PlanEntry[] },
   agents: { name: string; path: string }[],
   seat: (a: RepoAgent, i: number, entry: PlanEntry) => MemberConfig,
   where: string,
 ): MemberConfig[] {
   const cfg = loadConfig();
-  const team = plan.team.map((t, i) => {
+  const team = plan.seats.map((t, i) => {
     const a = agents.find((x) => x.name === t.agent || x.path.endsWith(`/${t.agent}.agent.md`));
     if (a) return seat(a as RepoAgent, i, t);
     const b = persona(cfg, t.agent);
@@ -178,7 +187,7 @@ export function planTeam(
 }
 
 /** No plan: keep a voice for user value, at least three seats so a majority means something, and at most two vetoes. */
-export function autoTeam(team: MemberConfig[]): MemberConfig[] {
+export function autoSquad(team: MemberConfig[]): MemberConfig[] {
   const cfg = loadConfig();
   const fill = (agent: string) => {
     const p = persona(cfg, agent);

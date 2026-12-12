@@ -1,7 +1,7 @@
 {
   "name": "roundtable",
   "version": "1.0.0",
-  "description": "A team of GitHub Copilot agents that debate a task in IRC and reach a recorded consensus",
+  "description": "A squad of GitHub Copilot agents that debate a task in IRC and reach a recorded consensus",
   "main": "index.js",
   "scripts": {
     "ircd": "node scripts/ircd.mjs",

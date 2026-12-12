@@ -213,7 +213,7 @@ export class SpecDraft {
   }
 
   proposal(): string {
-    const why = `${this.why}\n\nThe team agreed in #roundtable: ${this.summary || "see the requirements below."}`;
+    const why = `${this.why}\n\nThe squad agreed in #roundtable: ${this.summary || "see the requirements below."}`;
     return [
       `# Proposal: ${this.taskTitle}`,
       ``,
@@ -227,7 +227,7 @@ export class SpecDraft {
       ``,
       `## Non-goals`,
       ``,
-      ...(this.nonGoals.length ? this.nonGoals.map((n) => `- ${n.title} (${n.item}, ${n.status}). ${n.why}`) : ["- None recorded: the team accepted everything it proposed."]),
+      ...(this.nonGoals.length ? this.nonGoals.map((n) => `- ${n.title} (${n.item}, ${n.status}). ${n.why}`) : ["- None recorded: the squad accepted everything it proposed."]),
       ``,
       `## Approval`,
       ``,
@@ -242,7 +242,7 @@ export class SpecDraft {
       `# ${this.taskTitle}`,
       ``,
       `## Purpose`,
-      `Requirements and acceptance scenarios agreed by the roundtable team for: ${this.taskTitle}.`,
+      `Requirements and acceptance scenarios agreed by the roundtable squad for: ${this.taskTitle}.`,
       ``,
       `## ADDED Requirements`,
       ``,
@@ -285,7 +285,7 @@ export class SpecDraft {
       ``,
       `| Capability we assume exists | Who can confirm it (role) | Evidence or status |`,
       `| --- | --- | --- |`,
-      ...(caps.length ? caps.map((c) => `| ${c.text.replace(/\|/g, "/")} | ${c.confirmer} | unconfirmed |`) : [`| None raised by the team | readiness reviewer | unconfirmed |`]),
+      ...(caps.length ? caps.map((c) => `| ${c.text.replace(/\|/g, "/")} | ${c.confirmer} | unconfirmed |`) : [`| None raised by the squad | readiness reviewer | unconfirmed |`]),
       ``,
       `## Open questions`,
       ``,

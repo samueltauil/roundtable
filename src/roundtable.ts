@@ -9,7 +9,7 @@ import { Ledger, type Item, type Status, type VoteChoice } from "./ledger.ts";
 import { LessonBook, type Lesson } from "./lessons.ts";
 import { mediate, type Assignment } from "./mediator.ts";
 import { SpecDraft, type GateValue, type SpecState } from "./spec.ts";
-import { designTeam, type TeamDesign } from "./team-designer.ts";
+import { designSquad, type SquadDesign } from "./squad-designer.ts";
 import { Transcript, type Line } from "./transcript.ts";
 import type { Task } from "./task.ts";
 
@@ -31,7 +31,7 @@ const STATUS_LABEL: Record<Status, (s: string) => string> = {
   deferred: fmt.purple,
 };
 
-export type BoardPhase = "idle" | "team" | "opening" | "debate" | "vote" | "decision" | "spec" | "done";
+export type BoardPhase = "idle" | "design" | "opening" | "debate" | "vote" | "decision" | "spec" | "done";
 export type SeatStance = "support" | "object" | "block" | "conceded" | "none";
 
 /** One entry of an item's debate history: who said what, when, and how they voted. */
@@ -81,15 +81,15 @@ export interface BoardState {
   assignments: Assignment[];
   summary: string;
   spec?: SpecState;
-  /** The latest team Copilot designed from a request in the channel. */
-  team?: TeamDesign;
+  /** The latest squad Copilot designed from a request in the channel. */
+  design?: SquadDesign;
   /** What the agents learned in the latest run (retro lessons and lessons from the human gate). */
   lessons: LessonNote[];
   /** True while seats are reviewing their positions between debate rounds. */
   reflecting: boolean;
 }
 
-/** Connects the IRC bots for a team (reusing connected ones) and disconnects bots that left the squad. */
+/** Connects the IRC bots for a squad (reusing connected ones) and disconnects bots that left the squad. */
 export type BotPool = (team: MemberConfig[]) => Promise<Map<string, IrcBot>>;
 
 /** Drives one task from intake to an agreed, assigned MVP. Code owns the flow; agents own the arguments. */
@@ -105,7 +105,7 @@ export class Roundtable {
   assignments: Assignment[] = [];
   summary = "";
   spec?: SpecDraft;
-  teamDesign?: TeamDesign;
+  squadDesign?: SquadDesign;
   last?: RunResult;
   /** Per-agent lessons kept across runs. */
   readonly lessonBook: LessonBook;
@@ -250,18 +250,18 @@ export class Roundtable {
       assignments: this.assignments,
       summary: this.summary,
       spec: this.spec?.state(),
-      team: this.teamDesign,
+      design: this.squadDesign,
       lessons: this.learnedThisRun,
       reflecting: this.reflecting,
     };
   }
 
   /**
-   * Copilot designs a squad from a request like "a team with a data engineer and a skeptical CFO",
+   * Copilot designs a squad from a request like "a squad with a data engineer and a skeptical CFO",
    * saves it (new members become .agent.md profiles) and switches to it for the next task.
    */
-  async designTeam(request: string, by: string): Promise<TeamDesign> {
-    if (this.running) throw new Error("a debate or team design is already running");
+  async designSquad(request: string, by: string): Promise<SquadDesign> {
+    if (this.running) throw new Error("a debate or squad design is already running");
     this.running = true;
     const before = this.phase;
     this.task = undefined;
@@ -269,23 +269,23 @@ export class Roundtable {
     this.assignments = [];
     this.summary = "";
     this.spec = undefined;
-    this.teamDesign = { request, requestedBy: by, members: [] };
-    this.phase = "team";
-    this.mediator.topic(`roundtable | Designing a team for ${by} | !task <idea> when it's ready`);
-    this.announce(`${fmt.bold("New team")} requested by ${by}: ${request}. Designing it now; new members become .github/agents profiles.`);
+    this.squadDesign = { request, requestedBy: by, members: [] };
+    this.phase = "design";
+    this.mediator.topic(`roundtable | Designing a squad for ${by} | !task <idea> when it's ready`);
+    this.announce(`${fmt.bold("New squad")} requested by ${by}: ${request}. Designing it now; new members become .github/agents profiles.`);
     this.emit();
-    let design: TeamDesign;
+    let design: SquadDesign;
     try {
-      design = await designTeam(this.client, this.cfg, this.mediator, request, by, (d) => {
-        this.teamDesign = d;
+      design = await designSquad(this.client, this.cfg, this.mediator, request, by, (d) => {
+        this.squadDesign = d;
         this.emit();
       });
     } finally {
       this.running = false;
     }
     if (design.error || !design.squad) {
-      this.phase = before === "team" ? "idle" : before;
-      this.announce(`${fmt.red("Could not build that team")}: ${design.error ?? "no squad was saved"}. Try describing the roles again.`);
+      this.phase = before === "design" ? "idle" : before;
+      this.announce(`${fmt.red("Could not build that squad")}: ${design.error ?? "no squad was saved"}. Try describing the roles again.`);
       this.emit();
       return design;
     }
@@ -297,7 +297,7 @@ export class Roundtable {
       `${fmt.bold(`Squad "${design.label}" is ready`)}: ${design.description ?? ""} ${this.ledgerMajorityText()}${vetoes.length ? ` Vetoes: ${vetoes.join(", ")}.` : ""} Give it a task with ${fmt.bold("!task <idea>")}.`,
     );
     this.announce(
-      fmt.grey(`It's saved on this machine only, as a team plugin in .roundtable/local/${design.squad}. To keep it, install it in Copilot CLI from that folder or propose it to a marketplace from Plugins > Local teams in the web client.`),
+      fmt.grey(`It's saved on this machine only, as a Copilot plugin in .roundtable/local/${design.squad}. To keep it, install it in Copilot CLI from that folder or propose it to a marketplace from Squads > Local squads in the web client.`),
     );
     return design;
   }
@@ -592,7 +592,7 @@ export class Roundtable {
     const why = [task.title, task.body ? task.body.replace(/\s+/g, " ").slice(0, 600) : "", task.source.kind === "issue" ? `Source: ${task.source.url}` : ""]
       .filter(Boolean)
       .join(" ");
-    const spec = new SpecDraft(prefix, task.title, why.length >= 60 ? why : `${why}. Requested in #roundtable; the team debated scope before writing any code.`, summary, assignments, ledger);
+    const spec = new SpecDraft(prefix, task.title, why.length >= 60 ? why : `${why}. Requested in #roundtable; the squad debated scope before writing any code.`, summary, assignments, ledger);
     this.spec = spec;
     for (const a of this.agents) a.spec = spec;
     const skill = loadSkill("spec-writing");
@@ -611,7 +611,7 @@ export class Roundtable {
         return this.turn(
           a,
           "spec",
-          `${skill}\n\n${this.taskBrief(task)}\n\nThe team decided: ${summary}\n\nYou own:\n${mine.map((m) => `- ${m}`).join("\n")}\n\nCall specify once for EACH item you own. You may add one short say in character. Then stop.`,
+          `${skill}\n\n${this.taskBrief(task)}\n\nThe squad decided: ${summary}\n\nYou own:\n${mine.map((m) => `- ${m}`).join("\n")}\n\nCall specify once for EACH item you own. You may add one short say in character. Then stop.`,
         );
       }),
     );
@@ -738,7 +738,7 @@ export class Roundtable {
       `## roundtable decision: ${task.title}`,
       ``,
       `Source: ${src}  `,
-      `Team: ${this.cfg.team.map((m) => m.nick).join(", ")}  `,
+      `Squad: ${this.cfg.team.map((m) => m.nick).join(", ")}  `,
       `Minds changed during debate: ${ledger.mindsChanged}`,
       ``,
       `### Summary`,
@@ -757,7 +757,7 @@ export class Roundtable {
       [section("rejected"), section("superseded"), section("withdrawn")].filter((s) => s !== "- none").join("\n") || "- none",
       ``,
       ...this.specSection(dir),
-      `<sub>Reached by a team of GitHub Copilot SDK agents debating in IRC. Personas: .github/agents/*.agent.md</sub>`,
+      `<sub>Reached by a squad of GitHub Copilot SDK agents debating in IRC. Personas: .github/agents/*.agent.md</sub>`,
     ].join("\n");
     return record;
   }

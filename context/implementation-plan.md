@@ -1,6 +1,6 @@
 # roundtable — Implementation Plan
 
-> A Copilot engineering team that argues back, decides, and ships real code to GitHub.
+> A Copilot engineering squad that argues back, decides, and ships real code to GitHub.
 
 Source vision: [`plan.md`](./plan.md). This document critiques that vision, maps it onto
 reusable GitHub Copilot primitives, and lays out a buildable, demo-safe implementation.
@@ -79,7 +79,7 @@ The demo app is a thin orchestrator. **Everything about *who the agents are and 
 | Concept in plan.md | Copilot primitive | Location | Reusable where |
 |---|---|---|---|
 | Agent personalities (PM, API, UI, QA, Review, Mediator, Coder) | **Custom agents** (`*.agent.md`: name, description, tools, prompt) | `.github/agents/` | VS Code agent picker, CLI `/agent`, Copilot cloud agent, SDK `agents.directories` |
-| Shared system prompt (team rules) | **Repository instructions** | `.github/copilot-instructions.md` + `.github/instructions/*.instructions.md` | All Copilot surfaces; SDK `instructions.directories` |
+| Shared system prompt (squad rules) | **Repository instructions** | `.github/copilot-instructions.md` + `.github/instructions/*.instructions.md` | All Copilot surfaces; SDK `instructions.directories` |
 | Debate rules, MVP scoping, consensus, test plan, review checklist | **Agent skills** (`SKILL.md`) | `.github/skills/<name>/SKILL.md` | CLI, VS Code, cloud agent, SDK `skills.directories` |
 | IRC channel actions (say, propose, object, vote) | **MCP server** (`roundtable-mcp`) | `packages/roundtable-mcp` | Any MCP host, so a human in VS Code or CLI can join the debate as a bot |
 | Issue / PR / review operations | **GitHub MCP server** | `.mcp.json` / agent `mcp-servers` | All surfaces |
@@ -91,7 +91,7 @@ The demo app is a thin orchestrator. **Everything about *who the agents are and 
 | Kickoff in the IDE | Prompt file `/roundtable` | `.github/prompts/roundtable.prompt.md` | VS Code |
 | The live show | **Copilot SDK** (Node/TS): one session per agent, custom tools, streaming events, hooks | `apps/orchestrator` | Demo |
 
-**Key reuse claim for the talk:** *"Every bot you just watched is a plain `.agent.md` file. You can install the same team in your own CLI with one command, or run `/agent qa-bot` in VS Code."*
+**Key reuse claim for the talk:** *"Every bot you just watched is a plain `.agent.md` file. You can install the same squad in your own CLI with one command, or run `/agent qa-bot` in VS Code."*
 
 ---
 
@@ -131,7 +131,7 @@ The demo app is a thin orchestrator. **Everything about *who the agents are and 
 5. **Output:** a decision record (ADR-style markdown) plus a list of MVP items and deferred items.
 
 ### The position-ledger board (side panel)
-Live table: scope item → status (in / out / deferred / contested) → for/against avatars → key quote. This is the visual the audience will remember: you can *see* the team change its mind.
+Live table: scope item → status (in / out / deferred / contested) → for/against avatars → key quote. This is the visual the audience will remember: you can *see* the squad change its mind.
 
 ---
 
@@ -157,7 +157,7 @@ Persona files keep the original plan's *Goal / Traits / Typical behaviors / Fail
 ```text
 roundtable/
 ├─ .github/
-│  ├─ copilot-instructions.md            # shared team rules (was "Shared System Prompt")
+│  ├─ copilot-instructions.md            # shared squad rules (was "Shared System Prompt")
 │  ├─ agents/
 │  │  ├─ pm-bot.agent.md   api-bot.agent.md   ui-bot.agent.md
 │  │  ├─ qa-bot.agent.md   review-bot.agent.md mediator-bot.agent.md
@@ -231,7 +231,7 @@ Each phase ends in something demoable on its own.
 - **Done when:** the idea goes to a deployed app end to end with a real PR, CI, review and Pages URL.
 
 ### Phase 6: Packaging and reuse (½ day)
-- `plugin/plugin.json` bundles the agents, skills, hooks and MCP server. `copilot plugin install ./plugin` gives anyone the team.
+- `plugin/plugin.json` bundles the agents, skills, hooks and MCP server. `copilot plugin install ./plugin` gives anyone the squad.
 - `/roundtable` prompt file for VS Code that starts a debate in the IDE using the same agents (no orchestrator needed, though it is less theatrical).
 - **Done when:** a fresh machine can install the plugin and run a debate in the CLI.
 
@@ -272,7 +272,7 @@ Each phase ends in something demoable on its own.
 7. **Build (3 min):** CoderBot streams real edits and opens PR #N. Cut to the cloud agent's side-track PR.
 8. **CI and review (1.5 min):** BuildBot reports green. Copilot code review flags an a11y issue; ui-bot says "told you". A fix is pushed.
 9. **Ship (30 s):** ReleaseBot posts the Pages URL and QR code. The audience opens the app on their phones.
-10. **Reveal (30 s):** show `.github/agents/qa-bot.agent.md`. "This is the entire bot. `copilot plugin install` and it's your team."
+10. **Reveal (30 s):** show `.github/agents/qa-bot.agent.md`. "This is the entire bot. `copilot plugin install` and it's your squad."
 
 **Fallbacks:** `R` = switch to replay at the current phase; pre-staged PR; recorded deploy.
 

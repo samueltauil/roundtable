@@ -1,12 +1,12 @@
-// Teams Copilot designs here exist only on this machine until someone decides what to do with them.
-// Each one is saved as a team plugin in .roundtable/local/<name>/, with the same layout the roundtable-squads
+// Squads Copilot designs here exist only on this machine until someone decides what to do with them.
+// Each one is saved as a squad plugin in .roundtable/local/<name>/, with the same layout the roundtable-squads
 // marketplace uses (plugin.json, roundtable.json, agents/), so it can be installed in Copilot CLI as is,
 // or proposed to a marketplace as a pull request.
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, relative, resolve } from "node:path";
-import { ROOT, loadConfig, type LocalTeamSource, type MemberConfig, type SquadConfig } from "./config.ts";
+import { ROOT, loadConfig, type LocalSquadSource, type MemberConfig, type SquadConfig } from "./config.ts";
 import { registerSquad, unregisterSquad } from "./repo-squad.ts";
 import { MANIFEST_FILES, MARKETPLACE_FILES, isPinned, listMarketplaces, localReader, parseSource, readSquadPlugin, safePath, type MarketplaceEntry } from "./marketplace.ts";
 
@@ -23,18 +23,18 @@ export function localAgentsDirs(): string[] {
     .filter(existsSync);
 }
 
-/** The local teams, newest first. */
-export function localTeams(): [string, SquadConfig & { source: { local: LocalTeamSource } }][] {
+/** The local squads, newest first. */
+export function localSquads(): [string, SquadConfig & { source: { local: LocalSquadSource } }][] {
   return Object.entries(loadConfig().squads)
-    .filter((e): e is [string, SquadConfig & { source: { local: LocalTeamSource } }] => !!e[1].source?.local)
+    .filter((e): e is [string, SquadConfig & { source: { local: LocalSquadSource } }] => !!e[1].source?.local)
     .sort((a, b) => b[1].source.local.createdAt.localeCompare(a[1].source.local.createdAt));
 }
 
 /**
- * Writes a team as a self-contained plugin and registers it. Built-in personas are copied in (marketplace
- * plugins carry every persona they seat) but keep loading from .github/agents while the team is local.
+ * Writes a squad as a self-contained plugin and registers it. Built-in personas are copied in (marketplace
+ * plugins carry every persona they seat) but keep loading from .github/agents while the squad is local.
  */
-export function saveLocalTeam(name: string, squad: SquadConfig, meta: Partial<LocalTeamSource> = {}): SquadConfig {
+export function saveLocalSquad(name: string, squad: SquadConfig, meta: Partial<LocalSquadSource> = {}): SquadConfig {
   const dir = join(LOCAL_DIR, name);
   const agents = join(dir, "agents");
   mkdirSync(agents, { recursive: true });
@@ -66,7 +66,7 @@ export function saveLocalTeam(name: string, squad: SquadConfig, meta: Partial<Lo
     ) + "\n",
   );
   const seats = team.map((m) => Object.fromEntries(SEAT_FIELDS.filter((f) => m[f] !== undefined && m[f] !== false).map((f) => [f, m[f]])));
-  writeFileSync(join(dir, "roundtable.json"), JSON.stringify({ label: squad.label, description, team: seats }, null, 2) + "\n");
+  writeFileSync(join(dir, "roundtable.json"), JSON.stringify({ label: squad.label, description, seats }, null, 2) + "\n");
   const prev = loadConfig().squads[name]?.source?.local;
   const saved: SquadConfig = {
     ...squad,
@@ -78,24 +78,24 @@ export function saveLocalTeam(name: string, squad: SquadConfig, meta: Partial<Lo
   return saved;
 }
 
-/** Teams designed before local plugins existed had no source; turn them into local team plugins. */
-export function adoptLegacyTeams(): string[] {
+/** Squads designed before local plugins existed had no source; turn them into local squad plugins. */
+export function adoptLegacySquads(): string[] {
   const adopted: string[] = [];
   for (const [name, sq] of Object.entries(loadConfig().squads)) {
     if (sq.source || name.includes("@") || name.includes("/") || name === "starter") continue;
     try {
-      saveLocalTeam(name, sq);
+      saveLocalSquad(name, sq);
       adopted.push(name);
     } catch (err) {
-      console.error(`[roundtable] could not keep ${name} as a local team: ${(err as Error).message}`);
+      console.error(`[roundtable] could not keep ${name} as a local squad: ${(err as Error).message}`);
     }
   }
   return adopted;
 }
 
-export function deleteLocalTeam(name: string): void {
+export function deleteLocalSquad(name: string): void {
   const sq = loadConfig().squads[name];
-  if (!sq?.source?.local) throw new Error(`${name} is not a local team`);
+  if (!sq?.source?.local) throw new Error(`${name} is not a local squad`);
   rmSync(join(LOCAL_DIR, name), { recursive: true, force: true });
   unregisterSquad(name);
 }
@@ -139,7 +139,7 @@ async function readText(api: GitHubApi, repo: string, path: string, ref: string)
   }
 }
 
-/** GitHub marketplaces a team can be proposed to, the default (pinned) ones first. */
+/** GitHub marketplaces a squad can be proposed to, the default (pinned) ones first. */
 export async function contributionTargets(): Promise<{ name: string; repo: string; ref?: string; pinned: boolean }[]> {
   return (await listMarketplaces())
     .filter((m): m is MarketplaceEntry & { from: { kind: "github"; repo: string; ref?: string } } => m.from.kind === "github")
@@ -191,7 +191,7 @@ export function catalogLayout(raw: string): CatalogLayout {
 }
 
 /** The catalog with `slug`'s entry added (or replaced), written in the marketplace's own style. */
-export function addTeamToCatalog(raw: string, layout: CatalogLayout, slug: string, manifest: Record<string, unknown>): string {
+export function addSquadToCatalog(raw: string, layout: CatalogLayout, slug: string, manifest: Record<string, unknown>): string {
   const cat = JSON.parse(raw.replace(/^\uFEFF/, "")) as { plugins: Record<string, unknown>[] };
   const path = layout.pluginsDir ? `${layout.pluginsDir}/${slug}` : slug;
   const source = layout.sourceStyle === "name" ? slug : layout.sourceStyle === "plain" ? path : `./${path}`;
@@ -223,11 +223,11 @@ export interface ContributionPlan {
   files: string[];
   contributing?: string;
   template?: string;
-  /** Set when this team was already proposed; the same branch and pull request are updated. */
+  /** Set when this squad was already proposed; the same branch and pull request are updated. */
   existing?: { url: string; number: number };
 }
 
-/** Reads a local team's plugin files (paths relative to the plugin folder). */
+/** Reads a local squad's plugin files (paths relative to the plugin folder). */
 function pluginFiles(name: string): Map<string, string> {
   const dir = join(LOCAL_DIR, name);
   const files = new Map<string, string>();
@@ -242,7 +242,7 @@ function pluginFiles(name: string): Map<string, string> {
   return files;
 }
 
-/** The team's files as they'll be written in the marketplace, with the manifest where its plugins keep theirs. */
+/** The squad's files as they'll be written in the marketplace, with the manifest where its plugins keep theirs. */
 function placedFiles(name: string, plan: Pick<ContributionPlan, "pluginDir" | "manifest">): Map<string, string> {
   const out = new Map<string, string>();
   for (const [path, text] of pluginFiles(name)) {
@@ -257,7 +257,7 @@ function placedFiles(name: string, plan: Pick<ContributionPlan, "pluginDir" | "m
   return out;
 }
 
-/** Checks the team reads back as a marketplace plugin, the same way an install would. */
+/** Checks the squad reads back as a marketplace plugin, the same way an install would. */
 async function verifyPlugin(name: string): Promise<void> {
   const cache = mkdtempSync(join(tmpdir(), "rt-local-"));
   try {
@@ -281,8 +281,8 @@ interface Target {
 async function resolveTarget(name: string, marketplace: string | undefined, api: GitHubApi): Promise<Target> {
   const sq = loadConfig().squads[name];
   const local = sq?.source?.local;
-  if (!local) throw new Error(`${name} is not a local team`);
-  if (!existsSync(join(LOCAL_DIR, name, "roundtable.json"))) saveLocalTeam(name, sq);
+  if (!local) throw new Error(`${name} is not a local squad`);
+  if (!existsSync(join(LOCAL_DIR, name, "roundtable.json"))) saveLocalSquad(name, sq);
   await verifyPlugin(name);
   // Any GitHub marketplace works: a registered one by name, or owner/repo[#branch] directly.
   const direct = marketplace?.includes("/") ? parseSource(marketplace) : undefined;
@@ -314,7 +314,7 @@ async function resolveTarget(name: string, marketplace: string | undefined, api:
   const pluginDir = layout.pluginsDir ? `${layout.pluginsDir}/${name}` : name;
   const same = local.contribution?.repo === target.repo ? local.contribution : undefined;
   if (!same && (layout.names.includes(name) || (await exists(api, contents(target.repo, pluginDir, base)))))
-    throw new Error(`${target.name} already has a plugin called ${name}; rename this team first`);
+    throw new Error(`${target.name} already has a plugin called ${name}; rename this squad first`);
 
   let manifest = catalogPath.startsWith(".claude-plugin/") ? ".claude-plugin/plugin.json" : "plugin.json";
   if (layout.sibling)
@@ -347,8 +347,8 @@ async function resolveTarget(name: string, marketplace: string | undefined, api:
     via,
     head,
     ...(forkExists !== undefined ? { forkExists } : {}),
-    branch: same?.branch ?? `add-team-${name}`,
-    title: `Add the ${sq.label} team`,
+    branch: same?.branch ?? `add-squad-${name}`,
+    title: `Add the ${sq.label} squad`,
     catalog: catalogPath,
     pluginDir,
     manifest,
@@ -370,7 +370,7 @@ function prBody(name: string, sq: SquadConfig, plan: ContributionPlan): string {
   const local = sq.source!.local!;
   const seat = (m: MemberConfig) => `| ${m.nick} | ${m.role} | ${m.veto ? "yes" : ""} | ${m.duty ?? ""} | ${(m.brief ?? "").replace(/\|/g, "/")} |`;
   return [
-    `This adds **${sq.label}** (\`${plan.pluginDir}\`), a team designed in [roundtable](https://github.com/samueltauil/roundtable) where Copilot agents debate a task and agree on an MVP.`,
+    `This adds **${sq.label}** (\`${plan.pluginDir}\`), a squad designed in [roundtable](https://github.com/samueltauil/roundtable) where Copilot agents debate a task and agree on an MVP.`,
     "",
     sq.description ?? "",
     "",
@@ -386,8 +386,8 @@ function prBody(name: string, sq: SquadConfig, plan: ContributionPlan): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Opens (or updates) a pull request that adds a local team to a GitHub marketplace. */
-export async function contributeTeam(name: string, marketplace?: string, api: GitHubApi = ghApi, wait = sleep): Promise<{ url: string; number: number; updated: boolean; head: string }> {
+/** Opens (or updates) a pull request that adds a local squad to a GitHub marketplace. */
+export async function contributeSquad(name: string, marketplace?: string, api: GitHubApi = ghApi, wait = sleep): Promise<{ url: string; number: number; updated: boolean; head: string }> {
   const { plan, catalogRaw, layout, defaultBranch } = await resolveTarget(name, marketplace, api);
   const sq = loadConfig().squads[name];
   const baseSha = (await api<{ object: { sha: string } }>("GET", `repos/${plan.repo}/git/ref/heads/${enc(plan.base)}`)).object.sha;
@@ -395,10 +395,10 @@ export async function contributeTeam(name: string, marketplace?: string, api: Gi
   const manifest = JSON.parse(readFileSync(join(LOCAL_DIR, name, "plugin.json"), "utf8"));
   const tree = [
     ...[...placedFiles(name, plan)].map(([path, content]) => ({ path, mode: "100644", type: "blob", content })),
-    { path: plan.catalog, mode: "100644", type: "blob", content: addTeamToCatalog(catalogRaw, layout, name, manifest) },
+    { path: plan.catalog, mode: "100644", type: "blob", content: addSquadToCatalog(catalogRaw, layout, name, manifest) },
   ];
 
-  // Writes the commit and points the branch at it. Only a branch this team already used is moved.
+  // Writes the commit and points the branch at it. Only a branch this squad already used is moved.
   const writeBranch = async (head: string): Promise<string> => {
     const t = await api<{ sha: string }>("POST", `repos/${head}/git/trees`, { base_tree: baseTree, tree });
     const commit = await api<{ sha: string }>("POST", `repos/${head}/git/commits`, { message: `${plan.title}\n\n${sq.description ?? ""}`.trim(), tree: t.sha, parents: [baseSha] });
@@ -448,7 +448,7 @@ export async function contributeTeam(name: string, marketplace?: string, api: Gi
   return { url: pr.html_url, number: pr.number, updated: !!open[0], head };
 }
 
-/** open, merged or closed, for a team that was proposed. */
+/** open, merged or closed, for a squad that was proposed. */
 export async function contributionState(name: string, api: GitHubApi = ghApi): Promise<"open" | "merged" | "closed" | undefined> {
   const c = loadConfig().squads[name]?.source?.local?.contribution;
   if (!c) return undefined;

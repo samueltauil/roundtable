@@ -264,7 +264,7 @@
   /* Avatars */
   .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; letter-spacing: -.02em; color: #0a0d13; background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.35), transparent 55%), var(--c); box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.25); flex: none; position: relative; }
 
-  /* Squads and team design */
+  /* Squads and squad design */
   .squads { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
   .squad-card { text-align: left; background: var(--inset); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 7px; transition: border-color .15s, transform .15s; }
   .squad-card:hover { transform: translateY(-1px); }
@@ -287,6 +287,9 @@
   .squad-card .avs .av { width: 22px; height: 22px; font-size: 7px; }
   .hero h3 { margin: 26px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .hero h3 .ic { color: var(--brand); }
+  .pick-note { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--inset); color: var(--muted); font-size: 13px; }
+  .pick-note b { color: var(--text); } .pick-note .ic { color: var(--muted); flex: none; } .pick-note .btn { margin-left: auto; }
+  .pick-note.on { border-color: rgba(255,181,71,.35); background: var(--brand-bg); } .pick-note.on .ic { color: var(--brand); }
   .team-ask { display: flex; gap: 8px; margin-top: 10px; }
   .team-ask input { flex: 1; background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 14px; }
   .teamcard { max-width: 1600px; margin: 20px auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; box-shadow: var(--shadow); }
@@ -362,7 +365,7 @@
   .chat-foot .row .btn { font-size: 13px; padding: 5px 10px; }
   a { color: var(--blue); }
 
-  /* Plugins drawer: marketplaces -> plugins, where each plugin is a team (custom agents + shared skills) */
+  /* Squads drawer: marketplaces -> plugins, where each squad ships as a plugin (custom agents + shared skills) */
   .scrim { position: fixed; inset: 0; background: rgba(4,6,10,.55); backdrop-filter: blur(2px); z-index: 40; animation: fade .15s ease-out; }
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); background: var(--panel); border-left: 1px solid var(--border-strong); box-shadow: -24px 0 60px -20px rgba(0,0,0,.7); z-index: 41; display: grid; grid-template-rows: auto auto 1fr; animation: drawin .2s ease-out; }
   .scrim[hidden], .drawer[hidden] { display: none; }
@@ -484,7 +487,7 @@
   <div class="head-right">
     <div class="seg" role="tablist" aria-label="Layout"><button id="lay-both" class="on">Board + chat</button><button id="lay-chat">Chat only</button></div>
     <button class="btn" id="new-task" hidden>New task</button>
-    <button class="btn" id="open-plugins" title="Marketplaces and Agent Plugins: each plugin is a team">Plugins <span class="count-dot" id="plugin-count" hidden></span></button>
+    <button class="btn" id="open-plugins" title="Squads from your marketplaces, local squads and marketplaces">Squads <span class="count-dot" id="plugin-count" hidden></span></button>
     <span class="conn" id="conn"><span class="dot"></span><span id="conntext">connecting</span></span>
     <a class="repo-link" href="https://github.com/samueltauil/roundtable" target="_blank" rel="noopener" aria-label="View roundtable on GitHub (opens in a new tab)" title="View roundtable on GitHub">
       <svg width="22" height="22" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true" focusable="false">
@@ -502,7 +505,7 @@
     <div class="log" id="log" role="log"></div>
     <div class="chat-foot">
       <form id="form" autocomplete="off">
-        <input id="input" placeholder="Talk to the team, or ask: create a team with a data engineer, a lawyer and a skeptical CFO" aria-label="Message">
+        <input id="input" placeholder="Talk to the squad, or ask: create a squad with a data engineer, a lawyer and a skeptical CFO" aria-label="Message">
         <button class="btn" type="submit">Send</button>
       </form>
       <div class="row">
@@ -513,7 +516,7 @@
   </section>
 </div>
 <div class="scrim" id="scrim" hidden></div>
-<aside class="drawer" id="plugins" hidden aria-label="Agent Plugins" role="dialog" aria-modal="true"></aside>
+<aside class="drawer" id="plugins" hidden aria-label="Squads and marketplaces" role="dialog" aria-modal="true"></aside>
 
 <script>
 const BOTS = {
@@ -697,7 +700,7 @@ function itemRow(item, s, flash) {
 function lessonsCard(s) {
   if (!s.lessons?.length) return "";
   const rows = s.lessons.map((l) => `<div class="l">${av(l.nick)}<div><b style="color:${color(l.nick)}">${esc(l.nick)}</b> ${esc(l.text)}<br><small>${l.source === "gate" ? "taught by a person at the Ready to build gate" : "own retro"}${l.merged ? ` · confirmed again (seen ${l.seen} times)` : ""}</small></div></div>`).join("");
-  return `<section class="lessons"><h3>${ic("spark")} What the team learned</h3>${rows}<small>Kept for the next debate. Review with !lessons, drop with !forget &lt;nick&gt; [n|all].</small></section>`;
+  return `<section class="lessons"><h3>${ic("spark")} What the squad learned</h3>${rows}<small>Kept for the next debate. Review with !lessons, drop with !forget &lt;nick&gt; [n|all].</small></section>`;
 }
 
 function plan(s) {
@@ -719,7 +722,7 @@ function gateBox(s, sp) {
     return `<section class="gate ${ok ? "ready" : "notready"}"><div class="icon">${ic(ok ? "check" : "veto")}</div><div><h3>${ok ? "Ready to build" : "Not ready to build"}</h3><p>Decided by <b>${esc(d.by)}</b>: ${esc(d.reason)}</p></div><div class="actions"><button class="btn" data-gate="reopen">Change decision</button></div>${rec}</section>`;
   }
   if (writing) {
-    return `<section class="gate"><div class="icon">${ic("pen")}</div><div><h3>The team is writing the spec</h3><p>Owners draft requirements and scenarios, QABot adds edge cases, ReviewBot checks readiness. Then it's your call.</p></div><div></div>${rec}</section>`;
+    return `<section class="gate"><div class="icon">${ic("pen")}</div><div><h3>The squad is writing the spec</h3><p>Owners draft requirements and scenarios, QABot adds edge cases, ReviewBot checks readiness. Then it's your call.</p></div><div></div>${rec}</section>`;
   }
   const actions = notReadyOpen
     ? `<form id="notready-form"><input id="notready-input" placeholder="What blocks it?" aria-label="What blocks it"><button class="btn danger" type="submit">Not ready</button><button class="btn" type="button" data-gate="cancel">Cancel</button></form>`
@@ -798,7 +801,7 @@ async function loadMarket() {
   renderBoard(); renderPlugins(); inspectAll();
 }
 const allPlugins = () => (market?.marketplaces ?? []).flatMap((m) => m.plugins.map((p) => ({ ...p, market: m.name })));
-/** A plugin is a team when it has custom agents to seat (known after inspecting it), or says so in its catalog entry. */
+/** A plugin is a squad when it has custom agents to seat (known after inspecting it), or says so in its catalog entry. */
 const isTeam = (p) => p.installed || pm.insp[p.id]?.canSeat || (p.squad && pm.insp[p.id]?.canSeat !== false);
 function teamPills(p) {
   const i = pm.insp[p.id];
@@ -822,29 +825,29 @@ function marketCards() {
   if (!market) return `<div class="thinking">Reading marketplaces</div>`;
   const ms = market.marketplaces;
   const total = allPlugins().length;
-  const card = (p) => `<button class="squad-card market ${chosenSquad === p.id ? "on" : ""}" data-plugin="${esc(p.id)}" title="${p.installed ? "Installed. Click to seat this team." : "Click to install and seat this team"}"><span class="sl"><span class="pn">${ic("plugin")} ${esc(p.name)}</span><span class="mtag ${p.installed ? "ok" : ""}">${p.installed ? "installed" : p.version ? "v" + esc(p.version) : "plugin"}</span></span><span class="sd">${esc(p.description ?? "")}</span><span class="meta">${teamPills(p)}</span><span class="pid mono">${esc(p.id)}</span></button>`;
+  const card = (p) => `<button class="squad-card market ${chosenSquad === p.id ? "on" : ""}" data-plugin="${esc(p.id)}" title="${chosenSquad === p.id ? "Picked for the next debate. Click again to undo." : p.installed ? "Pick this squad for the next debate" : "Pick this squad: it is installed and seated only when you start the debate"}"><span class="sl"><span class="pn">${ic("plugin")} ${esc(p.name)}</span><span class="mtag ${p.installed ? "ok" : ""}">${p.installed ? "installed" : p.version ? "v" + esc(p.version) : "plugin"}</span></span><span class="sd">${esc(p.description ?? "")}</span><span class="meta">${teamPills(p)}</span><span class="pid mono">${esc(p.id)}</span></button>`;
   const groups = ms.map((m, i) => {
     const teams = m.plugins.filter(isTeam);
     if (!teams.length) return "";
     const open = mpIsOpen(m.name, i, ms.length);
     const inst = teams.filter((p) => p.installed).length;
-    return `<section class="mp ${open ? "" : "closed"}" data-mp-group="${esc(m.name)}">${mpHead(m, open, `${plural(teams.length, "team")}${inst ? ` · ${inst} installed` : ""}`)}<div class="squads">${teams.map(card).join("")}</div></section>`;
+    return `<section class="mp ${open ? "" : "closed"}" data-mp-group="${esc(m.name)}">${mpHead(m, open, `${plural(teams.length, "squad")}${inst ? ` · ${inst} installed` : ""}`)}<div class="squads">${teams.map(card).join("")}</div></section>`;
   }).join("");
   return `${groups || `<p class="hint">${total ? "Checking which plugins have custom agents to seat." : "No marketplaces yet."}</p>`}
-  <div class="market-foot"><button class="btn" data-pm-open="plugins">${ic("plugin")} Browse plugins</button><button class="btn ghost" data-pm-open="markets">${ic("store")} Manage marketplaces</button><span>${total} plugin${total === 1 ? "" : "s"} in ${ms.length} marketplace${ms.length === 1 ? "" : "s"}.</span></div>`;
+  <div class="market-foot"><button class="btn" data-pm-open="plugins">${ic("plugin")} Browse squads</button><button class="btn ghost" data-pm-open="markets">${ic("store")} Manage marketplaces</button><span>${total} plugin${total === 1 ? "" : "s"} in ${ms.length} marketplace${ms.length === 1 ? "" : "s"}.</span></div>`;
 }
 
 /* ---------- Plugins drawer ---------- */
 const pm = { open: false, tab: "plugins", market: null, q: "", filter: "all", expanded: new Set(), busy: {}, errs: {}, insp: {}, msg: null, confirm: null, local: null, plan: null, target: {} };
 async function loadLocal(states = false) {
-  try { pm.local = await (await fetch(`/api/local-teams${states ? "?states=1" : ""}`)).json(); } catch { pm.local = pm.local ?? { teams: [], targets: [] }; }
+  try { pm.local = await (await fetch(`/api/local-squads${states ? "?states=1" : ""}`)).json(); } catch { pm.local = pm.local ?? { teams: [], targets: [] }; }
   renderPlugins();
 }
 const localCount = () => Object.values(catalog?.squads ?? {}).filter((s) => s.source?.local).length;
 const prPill = (c, st) => !c ? `<span class="pill warn" title="Saved only in .roundtable on this machine">${ic("pin")} local only</span>`
   : `<a class="pill ${st === "merged" ? "ok" : st === "closed" ? "none" : "skill"}" href="${esc(c.url)}" target="_blank" rel="noopener" title="Proposed to ${esc(c.repo)}">${ic("pr")} PR #${c.number}${st ? ` ${st}` : ""}</a>`;
 const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
-const running = () => !!state && ["team", "opening", "debate", "vote", "decision", "spec"].includes(state.phase);
+const running = () => !!state && ["design", "opening", "debate", "vote", "decision", "spec"].includes(state.phase);
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -903,12 +906,12 @@ async function pmAct(act, id) {
       pm.msg = { kind: bad.length ? "err" : "ok", text: bad.length ? `Refreshed ${results.length - bad.length} of ${results.length}. ${bad.map((r) => `${r.name}: ${r.error}`).join("; ")}` : `Refreshed ${plural(results.length, "marketplace")}.` };
     }
     else if (act === "contribute") {
-      const r = await post("/api/local-teams/contribute", { name: id, marketplace: pm.target[id] ?? pm.plan?.plan?.marketplace });
+      const r = await post("/api/local-squads/contribute", { name: id, marketplace: pm.target[id] ?? pm.plan?.plan?.marketplace });
       pm.plan = null;
       pm.msg = { kind: "ok", text: `${r.updated ? "Updated" : "Opened"} pull request #${r.number}: ${r.url}` };
       window.open(r.url, "_blank", "noopener");
     }
-    else if (act === "delete-local") { await post("/api/local-teams/delete", { name: id }); pm.confirm = null; pm.msg = { kind: "ok", text: `Deleted the local team ${id}.` }; }
+    else if (act === "delete-local") { await post("/api/local-squads/delete", { name: id }); pm.confirm = null; pm.msg = { kind: "ok", text: `Deleted the local squad ${id}.` }; }
     else if (act === "adopt") {
       await post("/api/marketplace/refresh", { name: id.split("@")[1] });
       await say(`!squad ${id}`); chosenSquad = id;
@@ -934,10 +937,10 @@ function pluginRow(p, active) {
   ].join("");
   const b = (act, text, cls = "", dis = false, tip = "") => `<button class="btn mini ${cls}" data-pm="${act}" data-id="${esc(p.id)}" ${dis || busy ? "disabled" : ""} ${tip ? `title="${esc(tip)}"` : ""}>${text}</button>`;
   const acts = busy ? `<span class="pill none">${esc(busy)}…</span>`
-    : !p.installed ? b("install", `${ic("down")} Install`, "", !canSeat, canSeat ? "Fetch its agents and skills as a team" : `Can't seat: ${i?.reason ?? ""}`)
-    : [seated ? "" : b("seat", `${ic("table")} Seat team`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this team for the next task"),
+    : !p.installed ? b("install", `${ic("down")} Install`, "", !canSeat, canSeat ? "Fetch its agents and skills as a squad" : `Can't seat: ${i?.reason ?? ""}`)
+    : [seated ? "" : b("seat", `${ic("table")} Seat squad`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this squad for the next task"),
        p.update ? b("update", `${ic("up")} Update`) : "",
-       b("uninstall", `${ic("trash")}`, "ghost", seated, seated ? "Seat another team first" : "Uninstall")].join("");
+       b("uninstall", `${ic("trash")}`, "ghost", seated, seated ? "Seat another squad first" : "Uninstall")].join("");
   const members = p.installed
     ? p.installed.team.map((t) => `<div class="mem"><div class="av" style="--c:${esc(t.color ?? color(t.nick))}">${esc(t.short ?? short(t.nick))}</div><div><div class="mn">${esc(t.nick)}</div><div class="md">${esc(t.role)}</div></div><div>${t.veto ? `<span class="mtag veto">${ic("veto")} veto</span>` : ""}${t.duty ? ` <span class="mtag">${t.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}</div></div>`).join("")
     : (i?.agents ?? []).map((a) => `<div class="mem"><div class="av" style="--c:${color(a.name)}">${esc(a.name.slice(0, 2).toUpperCase())}</div><div><div class="mn">${esc(a.name)}</div><div class="md">${esc((a.description || "No description").slice(0, 160))}</div></div><div>${a.hidden ? `<span class="mtag" title="disable-model-invocation: true">not seated</span>` : ""}</div></div>`).join("");
@@ -951,7 +954,7 @@ function pluginRow(p, active) {
     </div>` : "";
   return `<div class="pl ${seated ? "seated" : ""} ${i && !i.canSeat && !p.installed ? "dim" : ""}">
     <div class="pl-top"><div><div class="pl-name">${ic("plugin")} ${esc(p.name)} ${p.version ? `<span class="ver">v${esc(p.version)}</span>` : ""} ${tags}</div><div class="pl-desc">${esc(p.description ?? "")}</div></div><div class="pl-acts">${acts}</div></div>
-    <div class="pl-sum">${teamPills(p)}${p.category ? `<span class="pill none">${esc(p.category)}</span>` : ""}<button class="pl-more" data-pm="toggle" data-id="${esc(p.id)}">${open ? "Hide" : isTeam(p) ? "Show team" : "Show skills"}</button></div>
+    <div class="pl-sum">${teamPills(p)}${p.category ? `<span class="pill none">${esc(p.category)}</span>` : ""}<button class="pl-more" data-pm="toggle" data-id="${esc(p.id)}">${open ? "Hide" : isTeam(p) ? "Show squad" : "Show skills"}</button></div>
     ${pm.errs[p.id] ? `<div class="pl-err">${esc(pm.errs[p.id])}</div>` : ""}
     ${detail}
   </div>`;
@@ -973,10 +976,10 @@ function marketRow(m) {
       <div class="mk-acts">${acts}</div>
     </div>
     ${m.description ? `<p class="mp-desc">${esc(m.description)}</p>` : ""}
-    <div class="mk-stats"><span><b>${m.plugins.length}</b> plugins</span><span><b>${teams}</b> ${teams === 1 ? "team" : "teams"}${pending ? ` <span title="Still checking which plugins have custom agents to seat">(checking ${pending})</span>` : ""}</span><span><b>${installed.length}</b> installed</span><span title="${esc(new Date(m.fetchedAt).toLocaleString())}">read ${ago(m.fetchedAt)}</span></div>
+    <div class="mk-stats"><span><b>${m.plugins.length}</b> plugins</span><span><b>${teams}</b> ${teams === 1 ? "squad" : "squads"}${pending ? ` <span title="Still checking which plugins have custom agents to seat">(checking ${pending})</span>` : ""}</span><span><b>${installed.length}</b> installed</span><span title="${esc(new Date(m.fetchedAt).toLocaleString())}">read ${ago(m.fetchedAt)}</span></div>
     ${m.blocker && !busy ? `<div class="mk-note">${ic("veto")} Can't be removed: ${esc(m.blocker)}.</div>` : ""}
     ${pm.errs[m.name] ? `<div class="pl-err">${esc(pm.errs[m.name])}</div>` : ""}
-    ${confirming ? `<div class="mk-confirm"><div><b>Remove ${esc(m.name)}?</b> ${installed.length ? `This also uninstalls ${plural(installed.length, "team")} installed from it: ${installed.map((p) => esc(p.name)).join(", ")}.` : "No teams are installed from it."} You can add it again later.</div><div class="mk-acts"><button class="btn mini danger solid" data-pm="remove" data-id="${esc(m.name)}">${ic("trash")} Remove</button><button class="btn mini ghost" data-pm="cancel" data-id="">Cancel</button></div></div>` : ""}
+    ${confirming ? `<div class="mk-confirm"><div><b>Remove ${esc(m.name)}?</b> ${installed.length ? `This also uninstalls ${plural(installed.length, "squad")} installed from it: ${installed.map((p) => esc(p.name)).join(", ")}.` : "No squads are installed from it."} You can add it again later.</div><div class="mk-acts"><button class="btn mini danger solid" data-pm="remove" data-id="${esc(m.name)}">${ic("trash")} Remove</button><button class="btn mini ghost" data-pm="cancel" data-id="">Cancel</button></div></div>` : ""}
   </div>`;
 }
 function localRow(t) {
@@ -987,10 +990,10 @@ function localRow(t) {
   const dir = t.local.dir, cli = `copilot plugin install ./${dir}`;
   const b = (act, text, cls = "", dis = false, tip = "") => `<button class="btn mini ${cls}" data-pm="${act}" data-id="${esc(t.name)}" ${dis || busy ? "disabled" : ""} ${tip ? `title="${esc(tip)}"` : ""}>${text}</button>`;
   const acts = busy ? `<span class="pill none"><span class="spin"></span>${esc(busy)}…</span>`
-    : [t.seated ? "" : b("seat", `${ic("table")} Seat team`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this team for the next task"),
-       b("plan", `${ic("pr")} ${c && t.prState !== "closed" ? "Update PR" : "Propose to a marketplace"}`, t.seated ? "primary" : "", false, "Open a pull request that adds this team to any GitHub marketplace"),
-       b("confirm-local", `${ic("trash")}`, "ghost", t.seated, t.seated ? "Seat another team first" : "Delete this team")].join("");
-  const members = t.team.map((m) => `<span class="lt-m" title="${esc(m.role)}${m.isNew ? " · written for this team" : ""}">${av(m.nick)}${esc(m.nick)}${m.veto ? ` ${ic("veto")}` : ""}${m.isNew ? `<span class="mtag new">new</span>` : ""}</span>`).join("");
+    : [t.seated ? "" : b("seat", `${ic("table")} Seat squad`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this squad for the next task"),
+       b("plan", `${ic("pr")} ${c && t.prState !== "closed" ? "Update PR" : "Propose to a marketplace"}`, t.seated ? "primary" : "", false, "Open a pull request that adds this squad to any GitHub marketplace"),
+       b("confirm-local", `${ic("trash")}`, "ghost", t.seated, t.seated ? "Seat another squad first" : "Delete this squad")].join("");
+  const members = t.team.map((m) => `<span class="lt-m" title="${esc(m.role)}${m.isNew ? " · written for this squad" : ""}">${av(m.nick)}${esc(m.nick)}${m.veto ? ` ${ic("veto")}` : ""}${m.isNew ? `<span class="mtag new">new</span>` : ""}</span>`).join("");
   let panel = "";
   if (plan) {
     const p = plan.plan;
@@ -1003,7 +1006,7 @@ function localRow(t) {
     panel = `<div class="lt-plan">${pick}
       ${plan.error ? `<div class="pl-err">${esc(plan.error)}</div>` : !p ? `<div class="thinking">Reading ${esc(cur || "the marketplace")}: its layout, your access and its pull request template</div>` : `
         <div>${p.existing ? `Updates <a href="${esc(p.existing.url)}" target="_blank" rel="noopener">PR #${p.existing.number}</a>` : "Opens a pull request"} into <span class="mono">${esc(p.base)}</span>. ${how}. It's done as you, with the GitHub CLI.</div>
-        <div>Follows how this marketplace is laid out: the team goes in <span class="mono">${esc(p.pluginDir)}/</span> with its manifest at <span class="mono">${esc(p.manifest)}</span>, and gets an entry in <span class="mono">${esc(p.catalog)}</span>.${p.template ? " The repo's pull request template is added to the description." : ""}${p.contributing ? ` Check its <a href="${esc(p.contributing)}" target="_blank" rel="noopener">contributing guide</a> first.` : ""}</div>
+        <div>Follows how this marketplace is laid out: the squad goes in <span class="mono">${esc(p.pluginDir)}/</span> with its manifest at <span class="mono">${esc(p.manifest)}</span>, and gets an entry in <span class="mono">${esc(p.catalog)}</span>.${p.template ? " The repo's pull request template is added to the description." : ""}${p.contributing ? ` Check its <a href="${esc(p.contributing)}" target="_blank" rel="noopener">contributing guide</a> first.` : ""}</div>
         <details><summary>${p.files.length} files</summary><ul class="mono">${p.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></details>
         <div class="mk-acts"><button class="btn mini primary" data-pm="contribute" data-id="${esc(t.name)}">${ic("pr")} ${p.existing ? "Update pull request" : "Open pull request"}</button><button class="btn mini ghost" data-pm="cancel-plan" data-id="">Cancel</button></div>`}
       ${plan.error ? `<div class="mk-acts"><button class="btn mini ghost" data-pm="cancel-plan" data-id="">Close</button></div>` : ""}
@@ -1032,8 +1035,8 @@ function renderPlugins() {
   let tools, body;
   if (pm.tab === "local") {
     const teams = pm.local?.teams;
-    tools = `${msg}<p class="hint" style="margin:0">Teams Copilot designed here are saved only on this machine, as a team plugin in <span class="mono">.roundtable/local</span>. Install one in Copilot CLI, propose it to a marketplace so others can seat it, or delete it.</p>`;
-    body = !teams ? `<div class="thinking">Reading local teams</div>` : teams.map(localRow).join("") || `<div class="empty">No local teams. Ask Copilot for one on the start screen, or in the channel: <span class="mono">create a team with a data engineer and a privacy lawyer</span>.</div>`;
+    tools = `${msg}<p class="hint" style="margin:0">Squads Copilot designed here are saved only on this machine, as a Copilot plugin in <span class="mono">.roundtable/local</span>. Install one in Copilot CLI, propose it to a marketplace so others can seat it, or delete it.</p>`;
+    body = !teams ? `<div class="thinking">Reading local squads</div>` : teams.map(localRow).join("") || `<div class="empty">No local squads. Ask Copilot for one on the start screen, or in the channel: <span class="mono">create a squad with a data engineer and a privacy lawyer</span>.</div>`;
   } else if (pm.tab === "markets") {
     const anyBusy = Object.keys(pm.busy).length > 0;
     tools = `<form id="pm-add"><input id="pm-input" placeholder="owner/repo, owner/repo#ref or a local folder" aria-label="Add a marketplace"><button class="btn primary" type="submit" ${pm.busy.__add ? "disabled" : ""}>${ic("store")} ${pm.busy.__add ? "Adding…" : "Add marketplace"}</button></form>${msg}
@@ -1050,7 +1053,7 @@ function renderPlugins() {
       const open = locked ? hits.length > 0 : mpIsOpen(m.name, i, shown.length);
       const rows = hits.map((p) => pluginRow(p, active)).join("");
       const teams = m.plugins.filter(isTeam).length, inst = m.plugins.filter((p) => p.installed).length;
-      const info = [hits.length === m.plugins.length ? plural(m.plugins.length, "plugin") : `${hits.length} of ${plural(m.plugins.length, "plugin")}`, plural(teams, "team"), inst ? `${inst} installed` : "", `read ${ago(m.fetchedAt)}`].filter(Boolean).join(" · ");
+      const info = [hits.length === m.plugins.length ? plural(m.plugins.length, "plugin") : `${hits.length} of ${plural(m.plugins.length, "plugin")}`, plural(teams, "squad"), inst ? `${inst} installed` : "", `read ${ago(m.fetchedAt)}`].filter(Boolean).join(" · ");
       return `<section class="mp ${open ? "" : "closed"}" data-mp-group="${esc(m.name)}">
         ${mpHead(m, open, info, `<span class="acts"><button class="pl-more" data-pm="manage" data-id="${esc(m.name)}">Manage</button></span>`, locked)}
         ${rows || `<div class="hint">No plugins match.</div>`}
@@ -1058,13 +1061,13 @@ function renderPlugins() {
     }).join("");
     const allOpen = shown.every((m, i) => mpIsOpen(m.name, i, shown.length));
     const seg = (v, t) => `<button data-pm="filter" data-id="${v}" class="${pm.filter === v ? "on" : ""}">${t}</button>`;
-    tools = `${msg}<div class="row"><input id="pm-q" placeholder="Filter plugins" value="${esc(pm.q)}" aria-label="Filter plugins"><div class="seg">${seg("all", "All")}${seg("teams", "Teams")}${seg("installed", "Installed")}</div>${shown.length > 1 && !locked ? `<button class="btn mini ghost" data-pm="mp-all" data-id="${allOpen ? "close" : "open"}" title="${allOpen ? "Collapse" : "Expand"} every marketplace">${allOpen ? "Collapse all" : "Expand all"}</button>` : ""}</div>
+    tools = `${msg}<div class="row"><input id="pm-q" placeholder="Filter plugins" value="${esc(pm.q)}" aria-label="Filter plugins"><div class="seg">${seg("all", "All plugins")}${seg("teams", "Squads")}${seg("installed", "Installed")}</div>${shown.length > 1 && !locked ? `<button class="btn mini ghost" data-pm="mp-all" data-id="${allOpen ? "close" : "open"}" title="${allOpen ? "Collapse" : "Expand"} every marketplace">${allOpen ? "Collapse all" : "Expand all"}</button>` : ""}</div>
       ${pm.market ? `<div class="row"><span class="pill seat">${ic("store")} ${esc(pm.market)} <button class="x" data-pm="browse" data-id="" aria-label="Show all marketplaces">${ic("x")}</button></span></div>` : ""}`;
-    body = market ? groups || `<div class="empty">No marketplaces yet. <button class="pl-more" data-pm="tab" data-id="markets">Add one</button> to see its teams.</div>` : `<div class="thinking">Reading marketplaces</div>`;
+    body = market ? groups || `<div class="empty">No marketplaces yet. <button class="pl-more" data-pm="tab" data-id="markets">Add one</button> to see its squads.</div>` : `<div class="thinking">Reading marketplaces</div>`;
   }
   $("plugins").innerHTML = `
-    <div class="dr-head"><div><h2>${ic("plugin")} Plugins and marketplaces</h2><p>Each plugin is a team: its custom agents take the seats, and its skills are shared by every member.</p></div><button class="btn ghost" data-pm="close" data-id="" aria-label="Close">${ic("x")}</button></div>
-    <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("plugins", "Teams and plugins", nPlugins)}${tab("local", "Local teams", pm.local?.teams.length ?? localCount())}${tab("markets", "Marketplaces", ms.length)}</div>${tools}</div>
+    <div class="dr-head"><div><h2>${ic("plugin")} Squads and marketplaces</h2><p>Each squad ships as a Copilot plugin: its custom agents take the seats, and its skills are shared by the whole squad.</p></div><button class="btn ghost" data-pm="close" data-id="" aria-label="Close">${ic("x")}</button></div>
+    <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("plugins", "Squads", nPlugins)}${tab("local", "Local squads", pm.local?.teams.length ?? localCount())}${tab("markets", "Marketplaces", ms.length)}</div>${tools}</div>
     <div class="dr-body">${body}</div>`;
   const qi = $("pm-q");
   if (qi && pm.qFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
@@ -1081,7 +1084,7 @@ $("plugins").addEventListener("submit", (ev) => {
 async function planFor(name) {
   const req = {}; pm.plan = { name, req }; pm.confirm = null; delete pm.errs[name]; renderPlugins();
   const cur = () => pm.plan?.req === req;
-  try { const p = await post("/api/local-teams/plan", { name, marketplace: pm.target[name] }); if (cur()) pm.plan = { name, req, plan: p }; }
+  try { const p = await post("/api/local-squads/plan", { name, marketplace: pm.target[name] }); if (cur()) pm.plan = { name, req, plan: p }; }
   catch (e) { if (cur()) pm.plan = { name, req, error: e.message }; }
   renderPlugins();
 }
@@ -1117,50 +1120,68 @@ $("plugins").addEventListener("submit", async (ev) => {
 $("scrim").onclick = closePlugins;
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && pm.open) closePlugins(); });
 
-function squadCards(s) {
-  if (!catalog) return `<div class="thinking">Loading squads</div>`;
+/** Picking a squad on the board only selects it; it's installed and seated when the debate starts, so a wrong click costs nothing. */
+function pickSquad(id) {
+  const seated = state?.squad?.name;
+  chosenSquad = chosenSquad === id || id === seated ? null : id;
+  renderBoard();
+}
+function squadName(id) {
+  return catalog?.squads?.[id]?.label ?? allPlugins().find((p) => p.id === id)?.name ?? id;
+}
+function pickNote(s) {
+  const seated = s?.squad?.name;
+  if (chosenSquad && chosenSquad !== seated) {
+    const installed = !!catalog?.squads?.[chosenSquad];
+    return `<div class="pick-note on">${ic("table")}<span>Next debate: <b>${esc(squadName(chosenSquad))}</b>. ${installed ? "It takes the seats" : "It's installed and takes the seats"} when you start${seated ? `, replacing ${esc(s.squad.label ?? squadName(seated))}` : ""}.</span><button class="btn mini ghost" data-unpick>${seated ? `Keep ${esc(s.squad.label ?? squadName(seated))}` : "Undo"}</button></div>`;
+  }
+  return seated ? `<div class="pick-note">${ic("table")}<span>At the table: <b>${esc(s.squad.label ?? squadName(seated))}</b>. Pick another squad below to use it for this task.</span></div>` : "";
+}
+
+function squadCards(s) {  if (!catalog) return `<div class="thinking">Loading squads</div>`;
   const active = chosenSquad ?? s?.squad?.name ?? catalog.defaultSquad;
   const installed = Object.entries(catalog.squads);
-  if (!installed.length) return `<div class="thinking">Installing the default team from the marketplace</div>`;
+  if (!installed.length) return `<div class="thinking">Installing the default squad from the marketplace</div>`;
   return `<div class="squads">${installed.map(([name, sq]) => {
     const n = sq.team.length;
-    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source?.local ? `<span class="mtag ${sq.source.local.contribution ? "new" : "local"}" title="${sq.source.local.contribution ? `Proposed to ${esc(sq.source.local.contribution.repo)}` : "Saved only on this machine. Manage it in Plugins > Local teams."}">${sq.source.local.contribution ? `${ic("pr")} PR #${sq.source.local.contribution.number}` : `${ic("pin")} local only`}</span> ` : sq.source?.plugin ? `<span class="mtag new">${ic("plugin")} ${esc(sq.source.plugin)}</span> ` : sq.source?.repo ? `<span class="mtag new">${ic("repo")} ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
+    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source?.local ? `<span class="mtag ${sq.source.local.contribution ? "new" : "local"}" title="${sq.source.local.contribution ? `Proposed to ${esc(sq.source.local.contribution.repo)}` : "Saved only on this machine. Manage it in Squads > Local squads."}">${sq.source.local.contribution ? `${ic("pr")} PR #${sq.source.local.contribution.number}` : `${ic("pin")} local only`}</span> ` : sq.source?.plugin ? `<span class="mtag new">${ic("plugin")} ${esc(sq.source.plugin)}</span> ` : sq.source?.repo ? `<span class="mtag new">${ic("repo")} ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
   }).join("")}</div>
-  <form class="team-ask" id="repo-ask"><input id="repo-input" placeholder="owner/repo: seat a repository's own .github/agents" aria-label="Load a squad from a repository"><button class="btn" type="submit">${ic("repo")} Load repo team</button></form>`;
+  <form class="team-ask" id="repo-ask"><input id="repo-input" placeholder="owner/repo: seat a repository's own .github/agents" aria-label="Load a squad from a repository"><button class="btn" type="submit">${ic("repo")} Load repo squad</button></form>`;
 }
 
 function memberRow(m) {
   return `<div class="member-row">${av(m.nick)}<div><div class="nm">${esc(m.nick)}<small>${esc(m.role)}</small></div><div class="gl">${esc(m.goal)}</div></div><div class="tags">${m.veto ? `<span class="mtag veto">${ic("veto")} veto</span>` : ""}${m.duty ? `<span class="mtag">${m.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}${m.isNew ? `<span class="mtag new">new agent</span>` : m.brief ? `<span class="mtag new" title="Squad-specific behavior on top of the shared profile">custom brief</span>` : ""}</div></div>`;
 }
 
-function teamCard(t, designing) {
+function designCard(t, designing) {
   learn(t.members);
   return `<div class="teamcard">
-    <h1>${designing ? "Copilot is building your team" : `Your team: ${esc(t.label ?? "")}`}</h1>
+    <h1>${designing ? "Copilot is building your squad" : `Your squad: ${esc(t.label ?? "")}`}</h1>
     <p class="ask">“${esc(t.request)}” · asked by ${esc(t.requestedBy)}</p>
     ${!designing && t.description ? `<p>${esc(t.description)}</p>` : ""}
     ${t.members.map(memberRow).join("")}
     ${designing ? `<div class="thinking">${t.members.length ? "Adding the next member" : "Choosing roles and writing personas"}</div>` : ""}
     ${t.error ? `<p class="bad" style="color:#ff9b94">${esc(t.error)}</p>` : ""}
-    ${!designing && !t.error && t.squad ? `<div class="keep"><span>${ic("pin")} Saved on this machine only, as a team plugin in <span class="mono">.roundtable/local/${esc(t.squad)}</span>.</span><button class="btn mini" data-pm-open="local">Keep or share it</button></div>` : ""}
+    ${!designing && !t.error && t.squad ? `<div class="keep"><span>${ic("pin")} Saved on this machine only, as a Copilot plugin in <span class="mono">.roundtable/local/${esc(t.squad)}</span>.</span><button class="btn mini" data-pm-open="local">Keep or share it</button></div>` : ""}
   </div>`;
 }
 
 function hero(s) {
   const isIssue = activeTab === "issue";
-  const fresh = s?.team?.squad && s.team.squad === s.squad?.name && !s.task ? teamCard(s.team, false) : "";
+  const fresh = s?.design?.squad && s.design.squad === s.squad?.name && !s.task ? designCard(s.design, false) : "";
   return `${fresh}<div class="hero">
-    <h1>Give the team a task</h1>
+    <h1>Give the squad a task</h1>
     <p>The squad will argue about scope, change their minds, and agree on an MVP with owners. Watch and heckle in the chat.</p>
     <div class="tabs" role="tablist"><button data-tab="task" class="${isIssue ? "" : "on"}">Describe an idea</button><button data-tab="issue" class="${isIssue ? "on" : ""}">Use a GitHub issue</button></div>
     <form class="start-row" id="start"><input id="start-input" placeholder="${isIssue ? "owner/repo#123 or issue URL" : "What should we build?"}" aria-label="Task"><button class="btn primary" type="submit">${ic("bolt")} Start debate</button></form>
-    <div class="examples">Try: ${(isIssue ? ["cli/cli#15211"] : ["Build a habit tracker app", "A team lunch poll for the office", "Book meeting rooms"]).map((e) => `<button data-example="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-    <h3>${ic("table")} Installed teams</h3>
+    ${pickNote(s)}
+    <div class="examples">Try: ${(isIssue ? ["cli/cli#15211"] : ["Build a habit tracker app", "A lunch poll for the office", "Book meeting rooms"]).map((e) => `<button data-example="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+    <h3>${ic("table")} Installed squads</h3>
     ${squadCards(s)}
-    <h3>${ic("store")} Teams in your marketplaces <span class="h3note">each plugin is a team: its custom agents take the seats, its skills are shared</span></h3>
+    <h3>${ic("store")} Squads in your marketplaces <span class="h3note">each squad ships as a Copilot plugin: its custom agents take the seats, its skills are shared</span></h3>
     ${marketCards()}
-    <h3>${ic("spark")} Or ask Copilot for a new team</h3>
-    <form class="team-ask" id="team-ask"><input id="team-input" placeholder="a data engineer, a privacy lawyer and a skeptical CFO who demands numbers" aria-label="Describe a team"><button class="btn" type="submit">Build team</button></form>
+    <h3>${ic("spark")} Or ask Copilot for a new squad</h3>
+    <form class="team-ask" id="team-ask"><input id="team-input" placeholder="a data engineer, a privacy lawyer and a skeptical CFO who demands numbers" aria-label="Describe a squad"><button class="btn" type="submit">Build squad</button></form>
   </div>`;
 }
 
@@ -1168,9 +1189,9 @@ let showHero = false, view = "debate", autoSpecFor = null;
 function renderBoard() {
   const s = state;
   const board = $("board");
-  const running = s && ["team", "opening", "debate", "vote", "decision", "spec"].includes(s.phase);
+  const running = s && ["design", "opening", "debate", "vote", "decision", "spec"].includes(s.phase);
   $("new-task").hidden = !s || !s.task || running;
-  $("stop").disabled = !running || ["team", "decision", "spec"].includes(s.phase);
+  $("stop").disabled = !running || ["design", "decision", "spec"].includes(s.phase);
   $("publish").disabled = !(s && s.phase === "done" && s.task?.url);
   if (!s) {
     board.innerHTML = `<div class="offline">The orchestrator isn't running. Start it with <span class="mono">npm start</span>; you can still chat in the channel.</div>`;
@@ -1178,12 +1199,12 @@ function renderBoard() {
   }
   learn(s.members);
   $("squadlabel").textContent = s.squad ? `· ${s.squad.label}` : "";
-  const squadKey = `${s.squad?.name}|${s.team?.squad ?? ""}`;
+  const squadKey = `${s.squad?.name}|${s.design?.squad ?? ""}`;
   if (squadKey !== catalogFor) { catalogFor = squadKey; chosenSquad = null; loadCatalog(); loadMarket(); }
   const gateDone = s.spec?.gate?.decision;
-  const label = s.phase === "team" ? "Building a team" : !s.task ? "Task" : s.phase === "spec" ? "Writing the spec" : s.phase === "done" ? (s.spec && !gateDone ? "Waiting for your Ready to build call" : "Decided") : "Debating";
-  $("task").innerHTML = `<div class="label">${label}</div><div class="title">${s.phase === "team" ? esc(s.team?.request ?? "") : s.task ? esc(s.task.title) : "Waiting for a task"}${s.task?.url ? `<a href="${esc(s.task.url)}" target="_blank" rel="noopener">${esc(s.task.ref)} ↗</a>` : ""}</div>`;
-  if (s.phase === "team" && s.team) { board.innerHTML = teamCard(s.team, true); return; }
+  const label = s.phase === "design" ? "Building a squad" : !s.task ? "Task" : s.phase === "spec" ? "Writing the spec" : s.phase === "done" ? (s.spec && !gateDone ? "Waiting for your Ready to build call" : "Decided") : "Debating";
+  $("task").innerHTML = `<div class="label">${label}</div><div class="title">${s.phase === "design" ? esc(s.design?.request ?? "") : s.task ? esc(s.task.title) : "Waiting for a task"}${s.task?.url ? `<a href="${esc(s.task.url)}" target="_blank" rel="noopener">${esc(s.task.ref)} ↗</a>` : ""}</div>`;
+  if (s.phase === "design" && s.design) { board.innerHTML = designCard(s.design, true); return; }
   if (!s.task || s.phase === "idle" || showHero) {
     const typed = [$("start-input")?.value, $("team-input")?.value];
     board.innerHTML = hero(s);
@@ -1344,14 +1365,9 @@ document.addEventListener("click", (ev) => {
     const id = t.dataset.toggle;
     openItems.has(id) ? openItems.delete(id) : openItems.add(id);
     renderBoard();
-  } else if (t.dataset.squad) { chosenSquad = t.dataset.squad; renderBoard(); }
+  } else if (t.dataset.squad || t.dataset.plugin) { pickSquad(t.dataset.squad || t.dataset.plugin); }
+  else if (t.dataset.unpick !== undefined) { chosenSquad = null; renderBoard(); }
   else if (t.dataset.pmOpen) openPlugins(["markets", "local"].includes(t.dataset.pmOpen) ? t.dataset.pmOpen : "plugins");
-  else if (t.dataset.plugin) {
-    const id = t.dataset.plugin;
-    chosenSquad = id;
-    say(`!squad ${id}`).then(() => setTimeout(() => { loadCatalog(); loadMarket(); }, 1500));
-    renderBoard();
-  }
   else if (t.dataset.item) {
     if (view === "spec") { view = "debate"; }
     openItems.add(t.dataset.item);
@@ -1391,7 +1407,7 @@ document.addEventListener("submit", (ev) => {
   } else if (ev.target.id === "team-ask") {
     const v = $("team-input").value.trim();
     if (!v) { $("team-input").focus(); return; }
-    say(`!team ${v}`);
+    say(`!squad new ${v}`);
     $("team-input").value = "";
   } else if (ev.target.id === "notready-form") {
     const v = $("notready-input").value.trim();

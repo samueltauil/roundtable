@@ -97,7 +97,7 @@ export async function mediate(
       .join("\n")}`,
     accepted.length
       ? `Assign each accepted item (${accepted.map((i) => i.id).join(", ")}) exactly once with assign, then call decide.`
-      : "Nothing was accepted. Call decide to explain why and what the team should do next.",
+      : "Nothing was accepted. Call decide to explain why and what the squad should do next.",
   ].join("\n\n");
 
   try {

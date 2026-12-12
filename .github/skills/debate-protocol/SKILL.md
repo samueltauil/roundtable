@@ -1,11 +1,11 @@
 ---
 name: debate-protocol
-description: Structured debate protocol for the roundtable team. Use when discussing scope, trade-offs or priorities with other agents so the team can reach a recorded consensus instead of chatting in circles.
+description: Structured debate protocol for the roundtable squad. Use when discussing scope, trade-offs or priorities with other agents so the squad can reach a recorded consensus instead of chatting in circles.
 ---
 
 # Debate protocol
 
-The team keeps a shared **ledger** of scope items. Every item has an id like `I3`, a title, a proposer and the stance of each teammate. The ledger, not the chat, decides the outcome.
+The squad keeps a shared **ledger** of scope items. Every item has an id like `I3`, a title, a proposer and the stance of each teammate. The ledger, not the chat, decides the outcome.
 
 ## Actions
 | Action | Use it to | Required |

@@ -21,9 +21,9 @@ export interface MemberConfig {
   profile?: string;
 }
 
-/** Set on a team Copilot designed here: it lives only on this machine until it's shared. */
-export interface LocalTeamSource {
-  /** ROOT-relative folder holding the team as a plugin (plugin.json, roundtable.json, agents/). */
+/** Set on a squad Copilot designed here: it lives only on this machine until it's shared. */
+export interface LocalSquadSource {
+  /** ROOT-relative folder holding the squad as a plugin (plugin.json, roundtable.json, agents/). */
   dir: string;
   createdAt: string;
   /** What was asked for, and by whom. */
@@ -33,13 +33,13 @@ export interface LocalTeamSource {
   contribution?: { repo: string; url: string; number: number; branch: string; at: string };
 }
 
-/** A named team. Pick one per task with !squad, ROUNDTABLE_SQUAD or the web client. */
+/** A named squad. Pick one per task with !squad, ROUNDTABLE_SQUAD or the web client. */
 export interface SquadConfig {
   label: string;
   description?: string;
   /** Set when the squad came from another repository's custom agents, or from a marketplace plugin. */
-  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string; catalogVersion?: string; local?: LocalTeamSource };
-  /** Skills the whole team shares (ROOT-relative SKILL.md paths), e.g. the skills packaged with a plugin. */
+  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string; catalogVersion?: string; local?: LocalSquadSource };
+  /** Skills the whole squad shares (ROOT-relative SKILL.md paths), e.g. the skills packaged with a plugin. */
   skills?: string[];
   team: MemberConfig[];
 }
@@ -60,22 +60,22 @@ export interface Config {
   model: string | null;
   mediator: { agent: string; nick: string };
   /**
-   * Seat defaults for the persona library in .github/agents. They fill seats in repository teams, can be
-   * named in seating plans, and are reused by the team designer. Teams themselves come from marketplaces.
+   * Seat defaults for the persona library in .github/agents. They fill seats in repository squads, can be
+   * named in seating plans, and are reused by the squad designer. Squads themselves come from marketplaces.
    */
   personas: MemberConfig[];
-  /** Active squad: plugin@marketplace for a marketplace team, owner/repo for a repository team. */
+  /** Active squad: plugin@marketplace for a marketplace squad, owner/repo for a repository squad. */
   squad: string;
-  /** Installed teams (cached in .roundtable/squads.json), keyed by plugin@marketplace, owner/repo or a designed name. */
+  /** Installed squads (cached in .roundtable/squads.json), keyed by plugin@marketplace, owner/repo or a designed name. */
   squads: Record<string, SquadConfig>;
   /** Marketplaces offered by default (pinned): owner/repo[#ref] or a local folder with .github/plugin/marketplace.json. */
   marketplaces?: string[];
-  /** The active squad's members (resolved from squads; empty until the default team is installed). */
+  /** The active squad's members (resolved from squads; empty until the default squad is installed). */
   team: MemberConfig[];
 }
 
 export const CONFIG_PATH = join(ROOT, "roundtable.config.json");
-/** Installed teams: from marketplaces, repositories and the team designer (cache, not committed). */
+/** Installed squads: from marketplaces, repositories and the squad designer (cache, not committed). */
 export const REPO_SQUADS_PATH = join(ROOT, ".roundtable", "squads.json");
 
 const profilePath = (m: MemberConfig) => (m.profile ? join(ROOT, m.profile) : join(ROOT, ".github", "agents", `${m.agent}.agent.md`));
@@ -99,7 +99,7 @@ export function loadConfig(): Config {
     try {
       Object.assign(cfg.squads, JSON.parse(readFileSync(REPO_SQUADS_PATH, "utf8")));
     } catch {
-      // a broken cache only loses installed teams; they can be installed again
+      // a broken cache only loses installed squads; they can be installed again
     }
   }
   const env = process.env;
@@ -115,7 +115,7 @@ export function loadConfig(): Config {
   if (env.ROUNDTABLE_REFLECT === "0") cfg.debate.reflect = false;
   if (env.ROUNDTABLE_LEARN === "0") cfg.debate.learn = false;
   cfg.squad = env.ROUNDTABLE_SQUAD ?? cfg.squad;
-  // The default team may not be installed yet (main.ts installs it on start); seat nobody until then.
+  // The default squad may not be installed yet (main.ts installs it on start); seat nobody until then.
   if (!cfg.squads[cfg.squad]) return { ...cfg, team: [] };
   try {
     return selectSquad(cfg, cfg.squad);
@@ -170,7 +170,7 @@ export function loadTeamSkills(paths: string[] | undefined, perSkill = 1500, tot
     if (out.length + part.length > total) break;
     out += part;
   }
-  return out ? `\n\n## Team skills\nYour team ships these skills. Apply them where they bear on the task, and cite them by name when you do.${out}` : "";
+  return out ? `\n\n## Squad skills\nYour squad ships these skills. Apply them where they bear on the task, and cite them by name when you do.${out}` : "";
 }
 
 export function loadTeamInstructions(): string {

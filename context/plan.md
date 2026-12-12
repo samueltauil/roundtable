@@ -3,7 +3,7 @@
 
 ## Vision
 
-Create a live demo where multiple GitHub Copilot-powered agents inhabit an IRC channel and behave like a real software team. The key differentiator is that agents do **not automatically agree**. They have goals, biases, and personalities that create realistic engineering discussions before converging on a decision.
+Create a live demo where multiple GitHub Copilot-powered agents inhabit an IRC channel and behave like a real software squad. The key differentiator is that agents do **not automatically agree**. They have goals, biases, and personalities that create realistic engineering discussions before converging on a decision.
 
 ### Example
 
@@ -305,7 +305,7 @@ Moving discussion to implementation.
 ## Shared System Prompt
 
 ```text
-You are participating as a member of an AI software team inside an IRC channel.
+You are participating as a member of an AI software squad inside an IRC channel.
 
 Rules:
 - Stay in character.

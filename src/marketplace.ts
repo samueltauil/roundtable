@@ -1,10 +1,10 @@
-// Teams as plugins, distributed through Copilot plugin marketplaces (default: samueltauil/roundtable-squads).
+// Squads as plugins, distributed through Copilot plugin marketplaces (default: samueltauil/roundtable-squads).
 //
-// A plugin is a team: its custom agents are the members who take the seats, and its skills are shared by
+// A plugin is a squad: its custom agents are the members who take the seats, and its skills are shared by
 // every member. Two package formats are read:
 //
 //   Copilot CLI plugin (the default marketplace)    Agent Plugins 1.0 (https://agent-plugins.org)
-//   my-team/                                        my-team/
+//   my-squad/                                        my-squad/
 //   ├── plugin.json        official CLI schema       ├── plugin.json   $schema, ... extensions[NAMESPACE].squad
 //   ├── roundtable.json    seating plan (optional)   ├── skills/
 //   ├── agents/*.agent.md                            └── com.github.copilot/agents/*.agent.md
@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { ROOT, loadConfig, type MemberConfig, type SquadConfig } from "./config.ts";
-import { PALETTE, autoTeam, frontmatter, initials, planTeam, registerSquad, repoNick, repoRole, unregisterSquad, type RepoAgent } from "./repo-squad.ts";
+import { PALETTE, autoSquad, frontmatter, initials, planSeats, registerSquad, seatingPlan, repoNick, repoRole, unregisterSquad, type RepoAgent } from "./repo-squad.ts";
 
 const run = promisify(execFile);
 
@@ -231,7 +231,7 @@ export async function refreshAllMarketplaces(): Promise<{ name: string; plugins?
 export function removalBlocker(entry: MarketplaceEntry | undefined, seated?: string): string | undefined {
   if (!entry) return "no marketplace by that name";
   if (isPinned(entry)) return `${entry.name} is a default marketplace listed in roundtable.config.json; take it out of "marketplaces" there to stop using it`;
-  if (seated?.endsWith(`@${entry.name}`)) return `the team at the table comes from ${entry.name}; seat another team first`;
+  if (seated?.endsWith(`@${entry.name}`)) return `the squad at the table comes from ${entry.name}; seat another squad first`;
   return undefined;
 }
 
@@ -266,7 +266,7 @@ export async function listMarketplaces(): Promise<MarketplaceEntry[]> {
 export interface SquadPlan {
   label?: string;
   description?: string;
-  team: { agent: string; veto?: boolean; duty?: "edge-cases" | "readiness"; brief?: string; nick?: string; role?: string; short?: string; color?: string }[];
+  seats: { agent: string; veto?: boolean; duty?: "edge-cases" | "readiness"; brief?: string; nick?: string; role?: string; short?: string; color?: string }[];
 }
 
 export interface PluginManifest {
@@ -330,14 +330,15 @@ export function readManifest(raw: string, where: string): PluginManifest {
   return { name: m.name, version: m.version as string | undefined, description: m.description as string | undefined, agentPlugins, agentDirs, skillDirs, squad, warnings };
 }
 
-function checkPlan(plan: SquadPlan, at: string): SquadPlan {
-  if (!plan || typeof plan !== "object") throw new Error(`${at} must be an object`);
-  if (!Array.isArray(plan.team) || plan.team.length < 2 || plan.team.length > 7) throw new Error(`${at}.team needs 2 to 7 seats`);
-  for (const t of plan.team) {
+function checkPlan(raw: SquadPlan, at: string): SquadPlan {
+  if (!raw || typeof raw !== "object") throw new Error(`${at} must be an object`);
+  const plan = seatingPlan(raw);
+  if (!Array.isArray(plan.seats) || plan.seats.length < 2 || plan.seats.length > 7) throw new Error(`${at}.seats needs 2 to 7 seats`);
+  for (const t of plan.seats) {
     if (!t || typeof t.agent !== "string") throw new Error(`${at}: every seat needs an agent`);
     if (t.duty && !["edge-cases", "readiness"].includes(t.duty)) throw new Error(`${at}: duty must be edge-cases or readiness`);
   }
-  if (plan.team.filter((t) => t.veto).length > 2) throw new Error(`${at}: at most two seats may hold a veto`);
+  if (plan.seats.filter((t) => t.veto).length > 2) throw new Error(`${at}: at most two seats may hold a veto`);
   return plan;
 }
 
@@ -370,7 +371,7 @@ export function pluginReader(entry: MarketplaceEntry, plugin: CatalogPlugin): Re
 type ScannedAgent = RepoAgent & { fm: Record<string, unknown>; text: string };
 type ScannedSkill = { name: string; description: string; text: string };
 
-/** Reads a plugin's manifest, its Copilot agents (the members) and its skills (shared by the team). Writes nothing. */
+/** Reads a plugin's manifest, its Copilot agents (the members) and its skills (shared by the squad). Writes nothing. */
 async function scanPlugin(reader: Reader, id: string): Promise<{ manifest: PluginManifest; agents: ScannedAgent[]; skills: ScannedSkill[] }> {
   let raw: string | undefined;
   for (const f of MANIFEST_FILES) if ((raw = await reader.read(f))) break;
@@ -419,7 +420,7 @@ export interface PluginInspection {
   warnings: string[];
 }
 
-/** What a plugin's team looks like (members and shared skills) and whether it can take seats. Read-only. */
+/** What a plugin's squad looks like (members and shared skills) and whether it can take seats. Read-only. */
 export async function inspectPlugin(id: string): Promise<PluginInspection> {
   const { entry, plugin } = findPlugin(id, await listMarketplaces());
   const full = `${plugin.name}@${entry.name}`;
@@ -439,8 +440,8 @@ export async function inspectPlugin(id: string): Promise<PluginInspection> {
 }
 
 /**
- * Reads a plugin as a team: the manifest, its Copilot agents as members (cached under `cacheDir` so profiles
- * load like local ones), its skills as the team's shared skills, and the seating plan. Without a plan,
+ * Reads a plugin as a squad: the manifest, its Copilot agents as members (cached under `cacheDir` so profiles
+ * load like local ones), its skills as the squad's shared skills, and the seating plan. Without a plan,
  * every model-invocable agent takes a seat.
  */
 export async function readSquadPlugin(reader: Reader, id: string, cacheDir: string): Promise<{ squad: SquadConfig; warnings: string[]; skipped: string[] }> {
@@ -461,7 +462,7 @@ export async function readSquadPlugin(reader: Reader, id: string, cacheDir: stri
 
   const cfg = loadConfig();
   const taken = new Set<string>([cfg.mediator.nick.toLowerCase(), ...cfg.personas.map((m) => m.nick.toLowerCase())]);
-  const seat = (a: RepoAgent, i: number, t: Partial<SquadPlan["team"][number]> = {}): MemberConfig => {
+  const seat = (a: RepoAgent, i: number, t: Partial<SquadPlan["seats"][number]> = {}): MemberConfig => {
     const nick = t.nick ?? repoNick(a.name, taken);
     taken.add(nick.toLowerCase());
     return {
@@ -478,8 +479,8 @@ export async function readSquadPlugin(reader: Reader, id: string, cacheDir: stri
   };
   const skipped: string[] = [];
   const team = manifest.squad
-    ? planTeam(manifest.squad, agents, seat, `${id} plugin.json`)
-    : autoTeam(
+    ? planSeats(manifest.squad, agents, seat, `${id} plugin.json`)
+    : autoSquad(
         agents
           .filter((a) => (a.hidden ? (skipped.push(a.name), false) : true))
           .slice(0, 6)

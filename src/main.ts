@@ -7,7 +7,7 @@ import { loadRepoSquad, registerSquad } from "./repo-squad.ts";
 import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace } from "./marketplace.ts";
 import { commentOnIssue, issueTask, textTask, type Task } from "./task.ts";
 import { serveState } from "./state-server.ts";
-import { adoptLegacyTeams } from "./local-teams.ts";
+import { adoptLegacySquads } from "./local-squads.ts";
 
 const { values } = parseArgs({
   options: {
@@ -21,17 +21,17 @@ const cfg = loadConfig();
 const strip = (s: string) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d\x1f]/g, "");
 
 /**
- * Teams come from marketplaces, so the default team (product-squad@roundtable-squads) is installed on
- * first start. If the marketplace can't be read (offline, no gh sign-in), a starter team is seated from
+ * Squads come from marketplaces, so the default squad (product-squad@roundtable-squads) is installed on
+ * first start. If the marketplace can't be read (offline, no gh sign-in), a starter squad is seated from
  * the built-in persona library so the demo still runs.
  */
 async function defaultSquad(): Promise<string> {
-  const adopted = adoptLegacyTeams();
-  if (adopted.length) console.log(`[roundtable] kept ${adopted.join(", ")} as local team plugins in .roundtable/local`);
+  const adopted = adoptLegacySquads();
+  if (adopted.length) console.log(`[roundtable] kept ${adopted.join(", ")} as local squads in .roundtable/local`);
   if (loadConfig().team.length) return cfg.squad;
   if (cfg.squad.includes("@")) {
     try {
-      console.log(`[roundtable] installing the default team ${cfg.squad}`);
+      console.log(`[roundtable] installing the default squad ${cfg.squad}`);
       return (await installSquad(cfg.squad)).name;
     } catch (err) {
       console.error(`[roundtable] could not install ${cfg.squad}: ${(err as Error).message.split("\n")[0]}`);
@@ -45,7 +45,7 @@ async function defaultSquad(): Promise<string> {
   }
   const team = ["pm-bot", "api-bot", "review-bot"].map((a) => persona(cfg, a)).filter((m): m is MemberConfig => !!m);
   team.at(-1)!.duty = "readiness";
-  registerSquad("starter", { label: "Starter trio", description: "Built-in personas, seated because the default marketplace team couldn't be installed.", team });
+  registerSquad("starter", { label: "Starter trio", description: "Built-in personas, seated because the default marketplace squad couldn't be installed.", team });
   console.error(`[roundtable] seating the built-in starter trio instead`);
   return "starter";
 }
@@ -86,7 +86,7 @@ table.onLine((l) => console.log(`<${l.nick}> ${strip(l.text)}`));
 serveState(table, Number(process.env.STATE_PORT ?? 8091));
 
 let last: RunResult | undefined;
-/** A pending !squad switch; a !task sent right after it waits for the new team. */
+/** A pending !squad switch; a !task sent right after it waits for the new squad. */
 let squadSwitch: Promise<void> = Promise.resolve();
 
 async function start(load: () => Promise<Task>, requestedBy: string): Promise<void> {
@@ -115,18 +115,18 @@ const help = [
   `${fmt.bold("!task")} <idea>            start a debate on a free-text task`,
   `${fmt.bold("!issue")} owner/repo#123   start a debate on a real GitHub issue`,
   `${fmt.bold("!status")}                 show the ledger`,
-  `${fmt.bold("!squad")} [name]           list installed teams, or switch to one (a marketplace plugin name installs it)`,
+  `${fmt.bold("!squad")} [name]           list installed squads, or switch to one (a marketplace plugin name installs it)`,
   `${fmt.bold("!squad")} owner/repo [a,b]  seat a repository's own Copilot custom agents (.github/agents)`,
-  `${fmt.bold("!squad")} plugin@market    install a team plugin (its agents and shared skills) from a marketplace and seat it`,
-  `${fmt.bold("!marketplace")} [add|refresh|remove] [owner/repo|name|all]  list teams in every marketplace, add one, re-read catalogs, or remove one`,
-  `${fmt.bold("!team")} <description>     let Copilot design a new squad, for example: !team a data engineer, a lawyer and a skeptical CFO`,
+  `${fmt.bold("!squad")} plugin@market    install a squad from a marketplace (the plugin's agents and shared skills) and seat it`,
+  `${fmt.bold("!marketplace")} [add|refresh|remove] [owner/repo|name|all]  list squads in every marketplace, add one, re-read catalogs, or remove one`,
+  `${fmt.bold("!squad new")} <description> let Copilot design a new squad, for example: !squad new a data engineer, a lawyer and a skeptical CFO`,
   `${fmt.bold("!stop")}                   end the debate and call the vote`,
   `${fmt.bold("!ready")} [reason]         open the Ready to build gate for the last spec (people only)`,
   `${fmt.bold("!notready")} <reason>      keep the gate closed and say what blocks it`,
   `${fmt.bold("!publish")}                post the last decision and spec as a comment on its issue`,
   `${fmt.bold("!lessons")} [nick]         show what the squad (or one agent) has learned from past debates`,
   `${fmt.bold("!forget")} <nick> [n|all]  drop one lesson (by number) or all of an agent's lessons`,
-  `Anything else you say is heard by the team. Mention a bot by nick to get its attention.`,
+  `Anything else you say is heard by the squad. Mention a bot by nick to get its attention.`,
 ];
 
 mediator.onMessage(async (e) => {
@@ -141,9 +141,6 @@ mediator.onMessage(async (e) => {
     case "!task":
       if (!arg) return void mediator.say("Usage: !task <what should we build?>");
       return start(async () => textTask(arg), e.nick);
-    case "!team":
-      if (!arg) return void mediator.say("Usage: !team <the roles you want, and how they should behave>");
-      return designTeam(arg, e.nick);
     case "!issue":
       if (!arg) return void mediator.say("Usage: !issue owner/repo#123");
       void mediator.say(`Fetching ${arg} from GitHub...`);
@@ -152,11 +149,16 @@ mediator.onMessage(async (e) => {
       for (const l of table.board()) void mediator.say(l);
       return;
     case "!squad": {
+      if (/^new\b/i.test(arg)) {
+        const request = arg.replace(/^new\s*/i, "");
+        if (!request) return void mediator.say("Usage: !squad new <the roles you want, and how they should behave>");
+        return designSquad(request, e.nick);
+      }
       const squads = loadConfig().squads;
       if (!arg) {
         for (const [name, s] of Object.entries(squads))
           void mediator.say(`${name === table.squad ? fmt.green("*") : " "} ${fmt.bold(name)}: ${s.label} (${s.team.map((m) => m.nick).join(", ")})`);
-        return void mediator.say("Switch with !squad <name>, or seat a team from a marketplace with !squad <plugin>@<marketplace> (see !marketplace).");
+        return void mediator.say("Switch with !squad <name>, or seat a squad from a marketplace with !squad <plugin>@<marketplace> (see !marketplace).");
       }
       if (table.running) return void mediator.say(`${e.nick}: switch squads after this debate ends.`);
       const [name, pickArg] = arg.trim().split(/\s+/);
@@ -166,7 +168,7 @@ mediator.onMessage(async (e) => {
           let warnings: string[] = [];
           const fromMarket = name.includes("@") || (!name.includes("/") && !loadConfig().squads[name]);
           if (fromMarket) {
-            void mediator.say(`Installing the ${fmt.bold(name)} team plugin...`);
+            void mediator.say(`Installing the ${fmt.bold(name)} squad from its marketplace...`);
             const r = await installSquad(name);
             skipped = r.skipped;
             warnings = r.warnings;
@@ -179,7 +181,7 @@ mediator.onMessage(async (e) => {
           if (!fromMarket) await table.useSquad(name);
           const s = loadConfig().squads[table.squad];
           void mediator.say(`Squad is now ${fmt.bold(s.label)}: ${s.team.map((m) => `${m.nick}${m.veto ? " (veto)" : ""}`).join(", ")}.`);
-          if (s.source?.plugin) void mediator.say(fmt.grey(`Team plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
+          if (s.source?.plugin) void mediator.say(fmt.grey(`Plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
           else if (s.source?.repo) void mediator.say(fmt.grey(`Personas from ${s.source.repo}/${s.source.dir}${s.source.squadFile ? " arranged by .github/roundtable.json" : ""}.${skipped.length ? ` Skipped (not invocable by models): ${skipped.join(", ")}.` : ""}`));
         } catch (err) {
           void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
@@ -239,7 +241,7 @@ mediator.onMessage(async (e) => {
           void mediator.say(`${fmt.bold(m.name)} ${fmt.grey(`(${m.from.kind === "github" ? m.from.repo : "local folder"})`)}`, "notice");
           for (const p of m.catalog.plugins) void mediator.say(`  ${p.name}@${m.name}${isSquadPlugin(p) ? fmt.green(" (squad)") : ""}: ${p.description ?? ""}`, "notice");
         }
-        void mediator.say("A plugin is a team: its custom agents take the seats and its skills are shared. Seat one with !squad <plugin>@<marketplace>.");
+        void mediator.say("Each squad ships as a Copilot plugin: its custom agents take the seats and its skills are shared. Seat one with !squad <plugin>@<marketplace>.");
       } catch (err) {
         void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
       }
@@ -270,23 +272,23 @@ mediator.onMessage(async (e) => {
     }
     default:
       if (table.running) table.humanSaid(e.nick, text);
-      else if (TEAM_REQUEST.test(text)) return designTeam(text, e.nick);
+      else if (TEAM_REQUEST.test(text)) return designSquad(text, e.nick);
   }
 });
 
-// "create a team with a designer, a data engineer and a lawyer" works without the !team command.
+// "create a squad with a designer, a data engineer and a lawyer" works without the !squad new command.
 const TEAM_REQUEST = /\b(create|build|make|assemble|set ?up|form|design|put together)\b.{0,40}\b(team|squad)\b/i;
 
-function designTeam(request: string, requestedBy: string): Promise<void> {
+function designSquad(request: string, requestedBy: string): Promise<void> {
   if (table.running) {
-    void mediator.say(`${requestedBy}: wait for the current debate to finish, then ask for a new team.`);
+    void mediator.say(`${requestedBy}: wait for the current debate to finish, then ask for a new squad.`);
     return Promise.resolve();
   }
   squadSwitch = squadSwitch.then(async () => {
     try {
-      await table.designTeam(request, requestedBy);
+      await table.designSquad(request, requestedBy);
     } catch (err) {
-      void mediator.say(`${requestedBy}: could not design the team: ${(err as Error).message.split("\n")[0]}`);
+      void mediator.say(`${requestedBy}: could not design the squad: ${(err as Error).message.split("\n")[0]}`);
     }
   });
   return squadSwitch;

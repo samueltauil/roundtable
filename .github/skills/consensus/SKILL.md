@@ -9,7 +9,7 @@ Input: the final ledger (accepted, rejected, deferred, withdrawn and superseded 
 
 ## Steps
 1. For every **accepted** item, call `assign` once with the best owner and a concrete first step (one sentence, starts with a verb).
-2. Call `decide` once with a summary of at most 3 sentences: the MVP in one line, the most important trade-off the team made and who changed their mind, and what was deferred.
+2. Call `decide` once with a summary of at most 3 sentences: the MVP in one line, the most important trade-off the squad made and who changed their mind, and what was deferred.
 
 ## Owner heuristics
 - Data, storage, API, import/export: APIBot

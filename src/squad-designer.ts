@@ -5,7 +5,7 @@ import { clamp, systemPrompt } from "./agent.ts";
 import type { IrcBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
 import { agentName, createAgent, listAgents, saveSquad, squadName, type AgentSpec, type SquadMemberSpec } from "./squads.ts";
-import { LOCAL_DIR } from "./local-teams.ts";
+import { LOCAL_DIR } from "./local-squads.ts";
 import { join } from "node:path";
 
 export interface DesignedMember {
@@ -19,7 +19,7 @@ export interface DesignedMember {
   isNew: boolean;
 }
 
-export interface TeamDesign {
+export interface SquadDesign {
   request: string;
   requestedBy: string;
   members: DesignedMember[];
@@ -33,19 +33,19 @@ type Duty = "edge-cases" | "readiness" | "none";
 
 /**
  * MediatorBot designs a squad from a plain-language request with a Copilot session. New members become
- * ordinary .agent.md profiles (written only when the squad is saved), so the team is reusable everywhere.
+ * ordinary .agent.md profiles (written only when the squad is saved), so the squad is reusable everywhere.
  */
-export async function designTeam(
+export async function designSquad(
   client: CopilotClient,
   cfg: Config,
   bot: IrcBot,
   request: string,
   requestedBy: string,
-  onUpdate: (d: TeamDesign) => void,
-): Promise<TeamDesign> {
+  onUpdate: (d: SquadDesign) => void,
+): Promise<SquadDesign> {
   const profile = loadAgent(cfg.mediator.agent);
   const existing = listAgents();
-  const design: TeamDesign = { request, requestedBy, members: [] };
+  const design: SquadDesign = { request, requestedBy, members: [] };
   const pending = new Map<string, { spec?: AgentSpec; member: SquadMemberSpec }>();
   const update = () => onUpdate({ ...design, members: [...design.members] });
   const say = (text: string) => void bot.say(text);
@@ -60,7 +60,7 @@ export async function designTeam(
     clientName: "roundtable",
     model: profile.model ?? cfg.model ?? undefined,
     workingDirectory: ROOT,
-    systemMessage: systemPrompt(cfg.mediator.nick, "moderator", profile.body, loadSkill("team-design"), "(you are designing a new team)") as never,
+    systemMessage: systemPrompt(cfg.mediator.nick, "moderator", profile.body, loadSkill("squad-design"), "(you are designing a new squad)") as never,
     tools: {
       availableTools: ["custom:*"],
       definitions: [
@@ -175,7 +175,7 @@ export async function designTeam(
     const holders = design.members.filter((m) => m.duty === duty);
     for (const extra of holders.slice(1)) extra.duty = undefined;
   }
-  design.label ??= `Team for ${request.slice(0, 24)}`;
+  design.label ??= `Squad for ${request.slice(0, 24)}`;
   try {
     let name = squadName(design.label) || "custom";
     if (name in loadConfig().squads) name = `${name}-${Date.now().toString(36).slice(-4)}`;
