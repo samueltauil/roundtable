@@ -368,11 +368,11 @@
   a { color: var(--blue); }
 
   /* Squads drawer: marketplaces -> plugins, where each squad ships as a plugin (custom agents + shared skills) */
-  .scrim { position: fixed; inset: 0; background: rgba(4,6,10,.55); backdrop-filter: blur(2px); z-index: 40; animation: fade .15s ease-out; }
-  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); background: var(--panel); border-left: 1px solid var(--border-strong); box-shadow: -24px 0 60px -20px rgba(0,0,0,.7); z-index: 41; display: grid; grid-template-rows: auto auto 1fr; animation: drawin .2s ease-out; }
-  .scrim[hidden], .drawer[hidden] { display: none; }
+  .drawer::backdrop { background: rgba(4,6,10,.55); backdrop-filter: blur(2px); }
+  .drawer { position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; width: min(620px, 100vw); max-width: 100%; height: 100%; max-height: 100%; color: var(--text); background: var(--panel); border: 0; border-left: 1px solid var(--border-strong); box-shadow: -24px 0 60px -20px rgba(0,0,0,.7); }
+  .drawer[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); animation: drawin .2s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .drawer[open] { animation: none; } }
   @keyframes drawin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
   .dr-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 12px; border-bottom: 1px solid var(--border); }
   .dr-head h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; text-transform: none; color: var(--text); }
   .dr-head h2 .ic { color: var(--iris); }
@@ -539,8 +539,7 @@
     </div>
   </section>
 </div>
-<div class="scrim" id="scrim" hidden></div>
-<aside class="drawer" id="plugins" hidden aria-label="Squads and marketplaces" role="dialog" aria-modal="true"></aside>
+<dialog class="drawer" id="plugins" aria-label="Squads and marketplaces"></dialog>
 
 <script>
 const BOTS = {
@@ -880,11 +879,16 @@ async function post(path, body) {
 }
 function openPlugins(tab) {
   if (typeof tab === "string") pm.tab = tab;
-  pm.open = true; $("plugins").hidden = false; $("scrim").hidden = false;
-  renderPlugins(); loadMarket().then(inspectAll); loadLocal(pm.tab === "local");
-  setTimeout(() => $(pm.tab === "markets" ? "pm-input" : "pm-q")?.focus(), 50);
+  pm.open = true;
+  renderPlugins();
+  $("plugins").showModal();
+  ($("pm-input") ?? $("pm-q") ?? $("plugins").querySelector('[aria-selected="true"]')).focus();
+  loadMarket().then(inspectAll); loadLocal(pm.tab === "local");
 }
-function closePlugins() { pm.open = false; $("plugins").hidden = true; $("scrim").hidden = true; pm.confirm = null; }
+function closePlugins() {
+  pm.open = false; pm.confirm = null; $("plugins").close();
+  if (document.activeElement === document.body) $("open-plugins").focus();
+}
 let inspecting = false;
 async function inspectAll() {
   if (inspecting) return;
@@ -1089,14 +1093,32 @@ function renderPlugins() {
       ${pm.market ? `<div class="row"><span class="pill seat">${ic("store")} ${esc(pm.market)} <button class="x" data-pm="browse" data-id="" aria-label="Show all marketplaces">${ic("x")}</button></span></div>` : ""}`;
     body = market ? groups || `<div class="empty">No marketplaces yet. <button class="pl-more" data-pm="tab" data-id="markets">Add one</button> to see its squads.</div>` : `<div class="thinking">Reading marketplaces</div>`;
   }
-  $("plugins").innerHTML = `
+  const drawer = $("plugins"), focused = document.activeElement;
+  const controls = 'button, a[href], input, select';
+  const key = el => JSON.stringify([el.tagName, el.id, el.getAttribute("role"), el.getAttribute("href"), el.dataset, el.closest("[data-pm-other]")?.dataset.pmOther]);
+  const oldControls = [...drawer.querySelectorAll(controls)];
+  const focusKey = oldControls.includes(focused) ? key(focused) : null;
+  const drafts = new Map(oldControls.filter(el => el instanceof HTMLInputElement).map(el => [key(el), el.value]));
+  const selection = focused instanceof HTMLInputElement ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
+  const scroll = drawer.querySelector(".dr-body")?.scrollTop ?? 0;
+  const sameTab = drawer.dataset.tab === pm.tab;
+  drawer.dataset.tab = pm.tab;
+  drawer.innerHTML = `
     <div class="dr-head"><div><h2>${ic("plugin")} Squads and marketplaces</h2><p>Each squad ships as a Copilot plugin: its custom agents take the seats, and its skills are shared by the whole squad.</p></div><button class="btn ghost" data-pm="close" data-id="" aria-label="Close">${ic("x")}</button></div>
     <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("plugins", "Squads", nPlugins)}${tab("local", "Local squads", pm.local?.teams.length ?? localCount())}${tab("markets", "Marketplaces", ms.length)}</div>${tools}</div>
     <div class="dr-body">${body}</div>`;
-  const qi = $("pm-q");
-  if (qi && pm.qFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
+  const nextControls = [...drawer.querySelectorAll(controls)];
+  if (sameTab) {
+    drawer.querySelector(".dr-body").scrollTop = scroll;
+    for (const el of nextControls) if (el instanceof HTMLInputElement && drafts.has(key(el))) el.value = drafts.get(key(el));
+  }
+  if (focusKey) {
+    const target = nextControls.find(el => key(el) === focusKey && !el.disabled) ?? drawer.querySelector('[aria-selected="true"]');
+    target.focus({ preventScroll: true });
+    if (selection && target instanceof HTMLInputElement) target.setSelectionRange(...selection);
+  }
 }
-$("plugins").addEventListener("input", (ev) => { if (ev.target.id === "pm-q") { pm.q = ev.target.value; pm.qFocus = true; renderPlugins(); pm.qFocus = false; } });
+$("plugins").addEventListener("input", (ev) => { if (ev.target.id === "pm-q") { pm.q = ev.target.value; renderPlugins(); } });
 $("plugins").addEventListener("change", (ev) => { const n = ev.target.dataset?.pmTarget; if (n) { pm.target[n] = ev.target.value; planFor(n); } });
 $("plugins").addEventListener("submit", (ev) => {
   const n = ev.target.dataset?.pmOther;
@@ -1137,12 +1159,14 @@ $("plugins").addEventListener("submit", async (ev) => {
   const v = $("pm-input").value.trim();
   if (!v) return $("pm-input").focus();
   pm.busy.__add = "Adding"; pm.msg = { kind: "busy", text: `Reading ${v}…` }; renderPlugins();
-  try { const r = await post("/api/marketplace/add", { source: v }); pm.msg = { kind: "ok", text: `Added ${r.name} with ${r.plugins} plugins. Checking which ones have custom agents to seat.` }; await loadMarket(); inspectAll(); }
+  try { const r = await post("/api/marketplace/add", { source: v }); if ($("pm-input")?.value.trim() === v) $("pm-input").value = ""; pm.msg = { kind: "ok", text: `Added ${r.name} with ${r.plugins} plugins. Checking which ones have custom agents to seat.` }; await loadMarket(); inspectAll(); }
   catch (e) { pm.msg = { kind: "err", text: e.message }; }
   delete pm.busy.__add; renderPlugins();
 });
-$("scrim").onclick = closePlugins;
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && pm.open) closePlugins(); });
+$("plugins").addEventListener("cancel", ev => { ev.preventDefault(); closePlugins(); });
+$("plugins").addEventListener("click", ev => {
+  if (ev.target === $("plugins") && ev.clientX < $("plugins").getBoundingClientRect().left) closePlugins();
+});
 
 /** Picking a squad on the board only selects it; it's installed and seated when the debate starts, so a wrong click costs nothing. */
 function pickSquad(id) {
