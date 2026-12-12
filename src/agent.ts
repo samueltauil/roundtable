@@ -1,7 +1,7 @@
 import { CopilotClient, defineTool, approveAll, type Tool } from "@microsoft/copilot-sdk";
 import type { Config, MemberConfig } from "./config.ts";
 import { ROOT, loadAgent, loadSkill, loadTeamInstructions, loadTeamSkills } from "./config.ts";
-import type { IrcBot } from "./irc/bot.ts";
+import type { ChannelBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
 import type { Item, Ledger, LedgerResult, Status, VoteChoice } from "./ledger.ts";
 import type { Lesson, LessonBook } from "./lessons.ts";
@@ -60,7 +60,7 @@ export class TeamAgent {
 
   constructor(
     readonly member: MemberConfig,
-    readonly bot: IrcBot,
+    readonly bot: ChannelBot,
     private readonly cfg: Config,
     private readonly roster: string,
     private readonly onStatusChange: (item: Item, from: Status, by: string) => void,
@@ -102,6 +102,7 @@ export class TeamAgent {
   }
 
   private allowed(tool: string): string | undefined {
+    if (!this.session) return "the table closed; stop calling tools";
     const byPhase: Record<Phase, string[]> = {
       opening: ["say", "propose", "support", "object", "concede", "pass"],
       debate: ["say", "propose", "support", "object", "concede", "pass"],
@@ -116,6 +117,7 @@ export class TeamAgent {
   }
 
   private post(text: string, transcript: Transcript): void {
+    if (!this.session) return; // stopped: the table closed
     transcript.add(this.nick, text, "agent");
     void this.bot.say(text);
   }
@@ -416,14 +418,18 @@ export class TeamAgent {
       await this.session.sendAndWait({ prompt }, this.cfg.debate.turnTimeoutSeconds * 1000);
     } catch (err) {
       console.error(`[${this.nick}] turn failed: ${(err as Error).message}`);
-      void this.bot.say("is thinking too long and yields the floor", "action");
+      // No session means the table closed under this turn; say nothing.
+      if (this.session) void this.bot.say("is thinking too long and yields the floor", "action");
     }
     await this.bot.drain();
     return this.state.actions;
   }
 
+  /** Aborts a turn in flight (its late tool calls are refused) and disconnects the session. */
   async stop(): Promise<void> {
-    await this.session?.disconnect().catch(() => undefined);
+    const s = this.session;
     this.session = undefined;
+    await s?.abort().catch(() => undefined);
+    await s?.disconnect().catch(() => undefined);
   }
 }

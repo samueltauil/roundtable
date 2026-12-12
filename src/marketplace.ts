@@ -228,10 +228,12 @@ export async function refreshAllMarketplaces(): Promise<{ name: string; plugins?
 }
 
 /** Why a marketplace can't be removed right now (the same rule for the web client and the channel), or undefined. */
-export function removalBlocker(entry: MarketplaceEntry | undefined, seated?: string): string | undefined {
+export function removalBlocker(entry: MarketplaceEntry | undefined, seated?: string | string[]): string | undefined {
   if (!entry) return "no marketplace by that name";
   if (isPinned(entry)) return `${entry.name} is a default marketplace listed in roundtable.config.json; take it out of "marketplaces" there to stop using it`;
-  if (seated?.endsWith(`@${entry.name}`)) return `the squad at the table comes from ${entry.name}; seat another squad first`;
+  // Squads seated at any open table.
+  const squads = typeof seated === "string" ? [seated] : (seated ?? []);
+  if (squads.some((s) => s.endsWith(`@${entry.name}`))) return `a squad at a table comes from ${entry.name}; seat another squad first`;
   return undefined;
 }
 

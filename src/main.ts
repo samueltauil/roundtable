@@ -1,8 +1,13 @@
 import { parseArgs } from "node:util";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { MessageEvent } from "irc-framework";
 import { CopilotClient } from "@microsoft/copilot-sdk";
-import { loadConfig, persona, type MemberConfig } from "./config.ts";
+import { ROOT, loadConfig, persona, type MemberConfig } from "./config.ts";
 import { IrcBot, fmt } from "./irc/bot.ts";
-import { Roundtable, type RunResult } from "./roundtable.ts";
+import { Roundtable } from "./roundtable.ts";
+import { BotPool, MAIN_TABLE, Tables, maxTables, tableChannel, type TableEntry } from "./tables.ts";
 import { loadRepoSquad, registerSquad } from "./repo-squad.ts";
 import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace } from "./marketplace.ts";
 import { commentOnIssue, issueTask, textTask, type Task } from "./task.ts";
@@ -51,63 +56,125 @@ async function defaultSquad(): Promise<string> {
 }
 
 console.log(`[roundtable] connecting to ${cfg.irc.host}:${cfg.irc.port}${cfg.irc.tls ? " (tls)" : ""} ${cfg.irc.channel}`);
+// MediatorBot sits at every table. It joins each table's channel before the squad, so it creates the
+// channel and becomes its operator: it sets the topic and +nt, and voices the seated bots.
 const mediator = new IrcBot(cfg.mediator.nick, cfg, "roundtable moderator");
-await mediator.connect(); // joins first, so the channel creator (op) can set the topic
 
-// One IRC connection per squad member. Switching squads connects newcomers and lets the others leave.
-const bots = new Map<string, IrcBot>();
-const botNicks = new Set<string>([mediator.nick.toLowerCase()]);
-async function botPool(team: MemberConfig[]): Promise<Map<string, IrcBot>> {
-  const wanted = new Set(team.map((m) => m.nick));
-  for (const [nick, bot] of bots) {
-    if (!wanted.has(nick)) {
-      bot.quit("Not in this squad");
-      bots.delete(nick);
-    }
+/**
+ * On a local server MediatorBot keeps a services account, so it can register table channels with ChanServ
+ * and get ops back when a person (or the web client) was in the channel first. Off for remote networks.
+ */
+const chanserv = process.env.ROUNDTABLE_CHANSERV ? process.env.ROUNDTABLE_CHANSERV !== "0" : ["127.0.0.1", "localhost", "::1"].includes(cfg.irc.host);
+let secret: string | undefined;
+if (chanserv) {
+  const secretPath = join(ROOT, ".roundtable", "mediator.secret");
+  if (!existsSync(secretPath)) {
+    mkdirSync(dirname(secretPath), { recursive: true });
+    writeFileSync(secretPath, randomBytes(18).toString("base64url"));
   }
-  await Promise.all(
-    team
-      .filter((m) => !bots.has(m.nick))
-      .map(async (m) => {
-        const bot = new IrcBot(m.nick, cfg, `roundtable ${m.role}`);
-        await bot.connect();
-        bots.set(m.nick, bot);
-        botNicks.add(bot.nick.toLowerCase());
-      }),
-  );
-  return bots;
+  secret = readFileSync(secretPath, "utf8").trim();
 }
+await mediator.connect(secret ? { account: `${cfg.mediator.nick}${cfg.irc.nickSuffix}`, password: secret } : undefined);
+// First run: the account doesn't exist yet, so register it now.
+if (secret && !(await mediator.login(secret))) console.warn(`[roundtable] ${mediator.nick} could not log in to NickServ; channel ops depend on creating each channel first`);
+
+// One IRC connection per nick, shared by every table that seats it.
+const pool = new BotPool(
+  async (m) => {
+    const bot = new IrcBot(m.nick, cfg, `roundtable ${m.role}`);
+    await bot.connect();
+    return bot;
+  },
+  { voice: (channel, nicks) => mediator.voice(channel, nicks), devoice: (channel, nicks) => mediator.voice(channel, nicks, false) },
+);
+
+// Seated bots get their voice back when they rejoin, and everyone seated when MediatorBot regains ops.
+mediator.onJoin((channel, nick) => pool.rejoined(channel, nick));
+mediator.onOps((channel) => pool.revoice(channel));
 
 const client = new CopilotClient({ mode: "coding-agent" });
 await client.start();
-const table = new Roundtable(cfg, client, mediator, botPool);
-await table.useSquad(await defaultSquad());
-table.onLine((l) => console.log(`<${l.nick}> ${strip(l.text)}`));
-serveState(table, Number(process.env.STATE_PORT ?? 8091));
 
-let last: RunResult | undefined;
-/** A pending !squad switch; a !task sent right after it waits for the new squad. */
-let squadSwitch: Promise<void> = Promise.resolve();
+/** A pending !squad switch per table; a !task sent right after it waits for the new squad. */
+const switches = new Map<string, Promise<void>>();
+/** Squad design writes files and can seat the new squad, so it runs at one table at a time. */
+let designingAt: string | undefined;
 
-async function start(load: () => Promise<Task>, requestedBy: string): Promise<void> {
-  await squadSwitch;
-  if (table.running) {
-    void mediator.say(`${requestedBy}: a debate is already running. Use !stop to jump to the vote.`);
-    return;
+const tables = new Tables<Roundtable>({
+  mainChannel: cfg.irc.channel,
+  max: maxTables(),
+  create: async (name, channel, squad) => {
+    if (!(await mediator.moderate(channel, chanserv))) console.warn(`[roundtable] ${mediator.nick} is not a channel operator in ${channel}; topic and voice are best effort`);
+    const table = new Roundtable(cfg, client, mediator.in(channel), (team) => pool.seat(name, channel, team), undefined, { name, channel });
+    table.onLine((l) => console.log(`${name === MAIN_TABLE ? "" : `[${channel}] `}<${l.nick}> ${strip(l.text)}`));
+    try {
+      await table.useSquad(squad);
+    } catch (err) {
+      pool.unseat(name);
+      if (name !== MAIN_TABLE) mediator.part(channel, "Could not seat the squad");
+      throw err;
+    }
+    return table;
+  },
+  dispose: (e) => {
+    pool.unseat(e.name);
+    mediator.part(e.channel, "Table closed");
+    switches.delete(e.name);
+  },
+});
+
+const defaultName = await defaultSquad();
+const main = await tables.open(MAIN_TABLE, defaultName);
+serveState(tables, Number(process.env.STATE_PORT ?? 8091));
+
+type Entry = TableEntry<Roundtable>;
+const sayAt = (e: Entry) => (text: string, kind?: "say" | "notice") => void e.table.mediator.say(text, kind);
+
+/**
+ * Turns a squad name into an installed squad: plugin@marketplace (or an unknown name) installs it from
+ * its marketplace, owner/repo reads that repository's custom agents.
+ */
+async function resolveSquad(name: string, picks: string | undefined, say: (t: string) => void): Promise<{ name: string; skipped: string[]; warnings: string[] }> {
+  if (name.includes("@") || (!name.includes("/") && !loadConfig().squads[name])) {
+    say(`Installing the ${fmt.bold(name)} squad from its marketplace...`);
+    const r = await installSquad(name);
+    return { name: r.name, skipped: r.skipped, warnings: r.warnings };
   }
+  if (name.includes("/")) {
+    say(`Reading ${fmt.bold(name)}'s Copilot custom agents...`);
+    const r = await loadRepoSquad(name, picks?.split(",").map((p) => p.trim()).filter(Boolean));
+    return { name, skipped: r.skipped, warnings: [] };
+  }
+  return { name, skipped: [], warnings: [] };
+}
+
+function describeSquad(table: Roundtable, say: (t: string) => void, skipped: string[] = [], warnings: string[] = []): void {
+  const s = loadConfig().squads[table.squad];
+  if (!s) return;
+  say(`Squad is now ${fmt.bold(s.label)}: ${s.team.map((m) => `${m.nick}${m.veto ? " (veto)" : ""}`).join(", ")}.`);
+  if (s.source?.plugin) say(fmt.grey(`Plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
+  else if (s.source?.repo) say(fmt.grey(`Personas from ${s.source.repo}/${s.source.dir}${s.source.squadFile ? " arranged by .github/roundtable.json" : ""}.${skipped.length ? ` Skipped (not invocable by models): ${skipped.join(", ")}.` : ""}`));
+}
+
+async function start(entry: Entry, load: () => Promise<Task>, requestedBy: string): Promise<void> {
+  const { table } = entry;
+  const say = sayAt(entry);
+  await switches.get(entry.name);
+  if (table.closed) return;
+  if (table.running) return void say(`${requestedBy}: a debate is already running. Use !stop to jump to the vote.`);
   let task: Task;
   try {
     task = await load();
   } catch (err) {
-    void mediator.say(`${requestedBy}: could not load that task: ${(err as Error).message.split("\n")[0]}`);
-    return;
+    return void say(`${requestedBy}: could not load that task: ${(err as Error).message.split("\n")[0]}`);
   }
   try {
-    last = await table.run(task);
-    console.log(`[roundtable] decision record: ${last.dir}`);
+    const r = await table.run(task);
+    console.log(`[roundtable] decision record (${entry.name}): ${r.dir}`);
   } catch (err) {
+    if (table.closed) return;
     console.error(err);
-    void mediator.say(`The run failed: ${(err as Error).message.split("\n")[0]}`);
+    say(`The run failed: ${(err as Error).message.split("\n")[0]}`);
   }
 }
 
@@ -115,7 +182,10 @@ const help = [
   `${fmt.bold("!task")} <idea>            start a debate on a free-text task`,
   `${fmt.bold("!issue")} owner/repo#123   start a debate on a real GitHub issue`,
   `${fmt.bold("!status")}                 show the ledger`,
-  `${fmt.bold("!squad")} [name]           list installed squads, or switch to one (a marketplace plugin name installs it)`,
+  `${fmt.bold("!table new")} <name> [squad] open another table in #rt-<name>, with the default squad or the one you name (installed from its marketplace if needed)`,
+  `${fmt.bold("!table list")}             the open tables, their squads and phases`,
+  `${fmt.bold("!table close")} <name>     end the debate at that table and close it (not the main table)`,
+  `${fmt.bold("!squad")} [name]           list installed squads, or switch this table to one (a marketplace plugin name installs it)`,
   `${fmt.bold("!squad")} owner/repo [a,b]  seat a repository's own Copilot custom agents (.github/agents)`,
   `${fmt.bold("!squad")} plugin@market    install a squad from a marketplace (the plugin's agents and shared skills) and seat it`,
   `${fmt.bold("!marketplace")} [add|refresh|remove] [owner/repo|name|all]  list squads in every marketplace, add one, re-read catalogs, or remove one`,
@@ -126,91 +196,134 @@ const help = [
   `${fmt.bold("!publish")}                post the last decision and spec as a comment on its issue`,
   `${fmt.bold("!lessons")} [nick]         show what the squad (or one agent) has learned from past debates`,
   `${fmt.bold("!forget")} <nick> [n|all]  drop one lesson (by number) or all of an agent's lessons`,
-  `Anything else you say is heard by the squad. Mention a bot by nick to get its attention.`,
+  `Commands apply to the table of the channel you type them in. Anything else you say is heard by that table's squad. Mention a bot by nick to get its attention.`,
 ];
 
-mediator.onMessage(async (e) => {
-  if (botNicks.has(e.nick.toLowerCase())) return;
+async function tableCommand(entry: Entry, nick: string, arg: string): Promise<void> {
+  const say = sayAt(entry);
+  const [sub, rawName, squadArg] = arg.trim().split(/\s+/);
+  const name = rawName?.toLowerCase();
+  switch (sub?.toLowerCase()) {
+    case "new": {
+      if (!name) return void say("Usage: !table new <name> [squad]");
+      const problem = tables.check(name);
+      if (problem) return void say(`${nick}: ${problem}.`);
+      try {
+        const squad = await resolveSquad(squadArg ?? defaultName, undefined, say);
+        say(`Opening table ${fmt.bold(name)} in ${tableChannel(name, cfg.irc.channel)}...`);
+        const opened = await tables.open(name, squad.name);
+        const s = opened.table.state().squad;
+        say(`Table ${fmt.bold(name)} is open in ${fmt.bold(opened.channel)} with ${fmt.bold(s.label)} (${opened.table.agents.map((a) => a.nick).join(", ")}). Join it and give it a !task.`);
+        sayAt(opened)(`This is table ${fmt.bold(name)}, opened by ${nick}, with ${fmt.bold(s.label)}: ${opened.table.agents.map((a) => a.nick).join(", ")}. Type !task <idea> to start a debate here, or !help.`);
+      } catch (err) {
+        say(`${nick}: could not open table ${name}: ${(err as Error).message.split("\n")[0]}`);
+      }
+      return;
+    }
+    case "close": {
+      if (!name) return void say("Usage: !table close <name>");
+      if (name === MAIN_TABLE) return void say(`${nick}: the main table can't be closed.`);
+      const target = tables.get(name);
+      if (!target) return void say(`${nick}: there is no table named ${name}. See !table list.`);
+      const wasRunning = target.table.running;
+      sayAt(target)(`${nick} is closing this table${wasRunning ? "; the debate stops here" : ""}.`);
+      // The reply can't go to a channel that is being closed; use the main table then.
+      const reply = target === entry ? sayAt(main) : say;
+      try {
+        await tables.close(name);
+        reply(`Closed table ${fmt.bold(name)}${wasRunning ? " and stopped its debate" : ""}.`);
+      } catch (err) {
+        reply(`${nick}: could not close ${name}: ${(err as Error).message.split("\n")[0]}`);
+      }
+      return;
+    }
+    case "list":
+    case undefined:
+    case "": {
+      const list = tables.list();
+      say(`${list.length} of ${tables.max} tables open:`, "notice");
+      for (const t of list) {
+        const s = t.table.state();
+        say(`  ${fmt.bold(t.name)} ${t.channel}: ${s.squad.label}, ${s.phase}${s.task ? ` on "${s.task.title}"` : ""}${t.main ? fmt.grey(" (main)") : ""}`, "notice");
+      }
+      return;
+    }
+    default:
+      say("Usage: !table new <name> [squad] | !table list | !table close <name>");
+  }
+}
+
+async function handle(entry: Entry, e: MessageEvent): Promise<void> {
+  const { table } = entry;
+  const say = sayAt(entry);
   const text = e.message.trim();
   const [cmd, ...rest] = text.split(/\s+/);
   const arg = rest.join(" ");
   switch (cmd.toLowerCase()) {
     case "!help":
-      for (const l of help) void mediator.say(l, "notice");
+      for (const l of help) say(l, "notice");
       return;
+    case "!table":
+      return tableCommand(entry, e.nick, arg);
     case "!task":
-      if (!arg) return void mediator.say("Usage: !task <what should we build?>");
-      return start(async () => textTask(arg), e.nick);
+      if (!arg) return void say("Usage: !task <what should we build?>");
+      return start(entry, async () => textTask(arg), e.nick);
     case "!issue":
-      if (!arg) return void mediator.say("Usage: !issue owner/repo#123");
-      void mediator.say(`Fetching ${arg} from GitHub...`);
-      return start(() => issueTask(arg), e.nick);
+      if (!arg) return void say("Usage: !issue owner/repo#123");
+      say(`Fetching ${arg} from GitHub...`);
+      return start(entry, () => issueTask(arg), e.nick);
     case "!status":
-      for (const l of table.board()) void mediator.say(l);
+      for (const l of table.board()) say(l);
       return;
     case "!squad": {
       if (/^new\b/i.test(arg)) {
         const request = arg.replace(/^new\s*/i, "");
-        if (!request) return void mediator.say("Usage: !squad new <the roles you want, and how they should behave>");
-        return designSquad(request, e.nick);
+        if (!request) return void say("Usage: !squad new <the roles you want, and how they should behave>");
+        return designSquad(entry, request, e.nick);
       }
       const squads = loadConfig().squads;
       if (!arg) {
         for (const [name, s] of Object.entries(squads))
-          void mediator.say(`${name === table.squad ? fmt.green("*") : " "} ${fmt.bold(name)}: ${s.label} (${s.team.map((m) => m.nick).join(", ")})`);
-        return void mediator.say("Switch with !squad <name>, or seat a squad from a marketplace with !squad <plugin>@<marketplace> (see !marketplace).");
+          say(`${name === table.squad ? fmt.green("*") : " "} ${fmt.bold(name)}: ${s.label} (${s.team.map((m) => m.nick).join(", ")})`);
+        return void say("Switch this table with !squad <name>, or seat a squad from a marketplace with !squad <plugin>@<marketplace> (see !marketplace).");
       }
-      if (table.running) return void mediator.say(`${e.nick}: switch squads after this debate ends.`);
+      if (table.running) return void say(`${e.nick}: switch squads after this debate ends.`);
       const [name, pickArg] = arg.trim().split(/\s+/);
-      squadSwitch = squadSwitch.then(async () => {
+      const next = (switches.get(entry.name) ?? Promise.resolve()).then(async () => {
         try {
-          let skipped: string[] = [];
-          let warnings: string[] = [];
-          const fromMarket = name.includes("@") || (!name.includes("/") && !loadConfig().squads[name]);
-          if (fromMarket) {
-            void mediator.say(`Installing the ${fmt.bold(name)} squad from its marketplace...`);
-            const r = await installSquad(name);
-            skipped = r.skipped;
-            warnings = r.warnings;
-            await table.useSquad(r.name);
-          } else if (name.includes("/")) {
-            void mediator.say(`Reading ${fmt.bold(name)}'s Copilot custom agents...`);
-            const r = await loadRepoSquad(name, pickArg?.split(",").map((p) => p.trim()).filter(Boolean));
-            skipped = r.skipped;
-          }
-          if (!fromMarket) await table.useSquad(name);
-          const s = loadConfig().squads[table.squad];
-          void mediator.say(`Squad is now ${fmt.bold(s.label)}: ${s.team.map((m) => `${m.nick}${m.veto ? " (veto)" : ""}`).join(", ")}.`);
-          if (s.source?.plugin) void mediator.say(fmt.grey(`Plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
-          else if (s.source?.repo) void mediator.say(fmt.grey(`Personas from ${s.source.repo}/${s.source.dir}${s.source.squadFile ? " arranged by .github/roundtable.json" : ""}.${skipped.length ? ` Skipped (not invocable by models): ${skipped.join(", ")}.` : ""}`));
+          const r = await resolveSquad(name, pickArg, say);
+          await table.useSquad(r.name);
+          describeSquad(table, say, r.skipped, r.warnings);
         } catch (err) {
-          void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
+          if (!table.closed) say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
         }
       });
-      return squadSwitch;
+      switches.set(entry.name, next);
+      return next;
     }
     case "!stop":
       if (table.running) {
         table.requestStop();
-        void mediator.say(`${e.nick} asked to wrap up. Finishing this turn, then voting.`);
+        say(`${e.nick} asked to wrap up. Finishing this turn, then voting.`);
       }
       return;
     case "!ready":
     case "!notready": {
       const value = cmd.toLowerCase() === "!ready" ? "ready" : "not ready";
-      if (value === "not ready" && !arg) return void mediator.say("Usage: !notready <what blocks it>");
+      if (value === "not ready" && !arg) return void say("Usage: !notready <what blocks it>");
       const r = table.decideGate(e.nick, value, arg);
-      if (r !== "OK") void mediator.say(`${e.nick}: ${r}`);
+      if (r !== "OK") say(`${e.nick}: ${r}`);
       return;
     }
     case "!publish": {
-      if (!last) return void mediator.say("Nothing to publish yet.");
-      if (last.task.source.kind !== "issue") return void mediator.say("The last task was not a GitHub issue.");
+      const last = table.last;
+      if (!last) return void say("Nothing to publish yet.");
+      if (last.task.source.kind !== "issue") return void say("The last task was not a GitHub issue.");
       try {
         const url = await commentOnIssue(last.task, table.record() ?? "");
-        void mediator.say(`Posted the decision to the issue: ${url}`);
+        say(`Posted the decision to the issue: ${url}`);
       } catch (err) {
-        void mediator.say(`Could not post: ${(err as Error).message.split("\n")[0]}`);
+        say(`Could not post: ${(err as Error).message.split("\n")[0]}`);
       }
       return;
     }
@@ -219,31 +332,31 @@ mediator.onMessage(async (e) => {
       try {
         if (sub === "add" && more[0]) {
           const m = await addMarketplace(more[0]);
-          void mediator.say(`Added marketplace ${fmt.bold(m.name)} with ${m.catalog.plugins.length} plugin${m.catalog.plugins.length === 1 ? "" : "s"}. Seat one with !squad <plugin>@${m.name}.`);
-          return;
+          return void say(`Added marketplace ${fmt.bold(m.name)} with ${m.catalog.plugins.length} plugin${m.catalog.plugins.length === 1 ? "" : "s"}. Seat one with !squad <plugin>@${m.name}.`);
         }
         if (sub === "remove" && more[0]) {
-          const blocker = removalBlocker((await listMarketplaces()).find((m) => m.name === more[0]), table.squad);
-          if (blocker) return void mediator.say(`${e.nick}: can't remove ${more[0]}: ${blocker}.`);
+          const seated = tables.list().map((t) => t.table.squad);
+          const blocker = removalBlocker((await listMarketplaces()).find((m) => m.name === more[0]), seated);
+          if (blocker) return void say(`${e.nick}: can't remove ${more[0]}: ${blocker}.`);
           const r = removeMarketplace(more[0]);
-          return void mediator.say(`Removed marketplace ${more[0]}.${r.uninstalled.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}`);
+          return void say(`Removed marketplace ${more[0]}.${r.uninstalled.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}`);
         }
         if (sub === "refresh") {
           const results = more[0] && more[0] !== "all"
             ? [await refreshMarketplace(more[0]).then((m) => ({ name: m.name, plugins: m.catalog.plugins.length, error: undefined as string | undefined }))]
             : await refreshAllMarketplaces();
-          if (!results.length) return void mediator.say("No marketplaces to refresh.");
-          return void mediator.say(`Refreshed: ${results.map((r) => (r.error ? `${r.name} ${fmt.red(`failed (${r.error})`)}` : `${r.name} (${r.plugins} plugins)`)).join(", ")}.`);
+          if (!results.length) return void say("No marketplaces to refresh.");
+          return void say(`Refreshed: ${results.map((r) => (r.error ? `${r.name} ${fmt.red(`failed (${r.error})`)}` : `${r.name} (${r.plugins} plugins)`)).join(", ")}.`);
         }
         const ms = await listMarketplaces();
-        if (!ms.length) return void mediator.say("No marketplaces yet. Add one with !marketplace add owner/repo.");
+        if (!ms.length) return void say("No marketplaces yet. Add one with !marketplace add owner/repo.");
         for (const m of ms) {
-          void mediator.say(`${fmt.bold(m.name)} ${fmt.grey(`(${m.from.kind === "github" ? m.from.repo : "local folder"})`)}`, "notice");
-          for (const p of m.catalog.plugins) void mediator.say(`  ${p.name}@${m.name}${isSquadPlugin(p) ? fmt.green(" (squad)") : ""}: ${p.description ?? ""}`, "notice");
+          say(`${fmt.bold(m.name)} ${fmt.grey(`(${m.from.kind === "github" ? m.from.repo : "local folder"})`)}`, "notice");
+          for (const p of m.catalog.plugins) say(`  ${p.name}@${m.name}${isSquadPlugin(p) ? fmt.green(" (squad)") : ""}: ${p.description ?? ""}`, "notice");
         }
-        void mediator.say("Each squad ships as a Copilot plugin: its custom agents take the seats and its skills are shared. Seat one with !squad <plugin>@<marketplace>.");
+        say("Each squad ships as a Copilot plugin: its custom agents take the seats and its skills are shared. Seat one with !squad <plugin>@<marketplace>.");
       } catch (err) {
-        void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
+        say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
       }
       return;
     }
@@ -252,58 +365,76 @@ mediator.onMessage(async (e) => {
       let any = false;
       for (const n of nicks) {
         const r = table.lessonsOf(n);
-        if (!r) return void mediator.say(`${e.nick}: ${n} is not in this squad.`);
+        if (!r) return void say(`${e.nick}: ${n} is not in this squad.`);
         if (!r.lessons.length) continue;
         any = true;
-        void mediator.say(`${fmt.bold(r.nick)} has learned:`, "notice");
-        r.lessons.forEach((l, i) => void mediator.say(`  ${i + 1}. ${l.text} ${fmt.grey(`(${l.source === "gate" ? "from a person at the gate" : "own retro"}${l.seen > 1 ? `, seen ${l.seen} times` : ""})`)}`, "notice"));
+        say(`${fmt.bold(r.nick)} has learned:`, "notice");
+        r.lessons.forEach((l, i) => say(`  ${i + 1}. ${l.text} ${fmt.grey(`(${l.source === "gate" ? "from a person at the gate" : "own retro"}${l.seen > 1 ? `, seen ${l.seen} times` : ""})`)}`, "notice"));
       }
-      if (!any) void mediator.say(`${arg ? arg.trim() : "The squad"} has no lessons yet. They are kept after each debate's retro.`);
+      if (!any) say(`${arg ? arg.trim() : "The squad"} has no lessons yet. They are kept after each debate's retro.`);
       return;
     }
     case "!forget": {
       const [who, which] = arg.trim().split(/\s+/);
-      if (!who) return void mediator.say("Usage: !forget <nick> [n|all]");
+      if (!who) return void say("Usage: !forget <nick> [n|all]");
       const n = !which || which === "all" ? undefined : Number(which);
-      if (n !== undefined && !Number.isInteger(n)) return void mediator.say("Usage: !forget <nick> [n|all]");
+      if (n !== undefined && !Number.isInteger(n)) return void say("Usage: !forget <nick> [n|all]");
       const removed = table.forgetLessons(who, n);
-      if (removed === undefined) return void mediator.say(`${e.nick}: ${who} is not in this squad.`);
-      return void mediator.say(removed ? `${who} forgot ${removed} lesson${removed === 1 ? "" : "s"}.` : `${who} has no lesson ${which}.`);
+      if (removed === undefined) return void say(`${e.nick}: ${who} is not in this squad.`);
+      return void say(removed ? `${who} forgot ${removed} lesson${removed === 1 ? "" : "s"}.` : `${who} has no lesson ${which}.`);
     }
     default:
       if (table.running) table.humanSaid(e.nick, text);
-      else if (TEAM_REQUEST.test(text)) return designSquad(text, e.nick);
+      else if (TEAM_REQUEST.test(text)) return designSquad(entry, text, e.nick);
   }
+}
+
+// Every channel line reaches only the table of that channel, so debates at different tables never mix.
+mediator.onMessage((e) => {
+  if (e.nick === mediator.nick || pool.isBot(e.nick)) return;
+  const entry = tables.byChannel(e.target);
+  if (entry) void handle(entry, e);
 });
 
 // "create a squad with a designer, a data engineer and a lawyer" works without the !squad new command.
 const TEAM_REQUEST = /\b(create|build|make|assemble|set ?up|form|design|put together)\b.{0,40}\b(team|squad)\b/i;
 
-function designSquad(request: string, requestedBy: string): Promise<void> {
+function designSquad(entry: Entry, request: string, requestedBy: string): Promise<void> {
+  const { table } = entry;
+  const say = sayAt(entry);
   if (table.running) {
-    void mediator.say(`${requestedBy}: wait for the current debate to finish, then ask for a new squad.`);
+    say(`${requestedBy}: wait for the current debate to finish, then ask for a new squad.`);
     return Promise.resolve();
   }
-  squadSwitch = squadSwitch.then(async () => {
+  if (designingAt) {
+    say(`${requestedBy}: a squad is being designed at table ${designingAt} right now. Squads are designed one at a time; ask again when it's ready.`);
+    return Promise.resolve();
+  }
+  designingAt = entry.name;
+  const next = (switches.get(entry.name) ?? Promise.resolve()).then(async () => {
     try {
       await table.designSquad(request, requestedBy);
     } catch (err) {
-      void mediator.say(`${requestedBy}: could not design the squad: ${(err as Error).message.split("\n")[0]}`);
+      if (!table.closed) say(`${requestedBy}: could not design the squad: ${(err as Error).message.split("\n")[0]}`);
+    } finally {
+      designingAt = undefined;
     }
   });
-  return squadSwitch;
+  switches.set(entry.name, next);
+  return next;
 }
 
-void mediator.say(`roundtable is in session with ${table.agents.map((a) => a.nick).join(", ")}. Type !help to see commands.`);
+sayAt(main)(`roundtable is in session with ${main.table.agents.map((a) => a.nick).join(", ")}. Type !help to see commands, or !table new <name> to open another table.`);
 
 const shutdown = async () => {
-  for (const b of [mediator, ...bots.values()]) b.quit("roundtable adjourned");
+  pool.quitAll("roundtable adjourned");
+  mediator.quit("roundtable adjourned");
   await client.stop().catch(() => undefined);
   setTimeout(() => process.exit(0), 500);
 };
 process.on("SIGINT", shutdown);
 
 if (values.task || values.issue) {
-  await start(values.issue ? () => issueTask(values.issue!) : async () => textTask(values.task!), "cli");
+  await start(main, values.issue ? () => issueTask(values.issue!) : async () => textTask(values.task!), "cli");
   if (values["exit-after"]) await shutdown();
 }

@@ -37,13 +37,51 @@
   .ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Header */
-  header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; padding: 12px 22px; background: linear-gradient(180deg, #0f131b, var(--panel)); border-bottom: 1px solid var(--border); position: relative; }
+  header { display: grid; grid-template-columns: auto minmax(0, auto) minmax(160px, 1fr) auto; align-items: center; gap: 20px; padding: 12px 22px; background: linear-gradient(180deg, #0f131b, var(--panel)); border-bottom: 1px solid var(--border); position: relative; }
   header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--border-strong); }
   .brand img { width: 142px; height: auto; display: block; margin-left: -5px; }
   .task { min-width: 0; padding-left: 18px; border-left: 1px solid var(--border); }
   .task .label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--brand); font-weight: 700; }
   .task .title { font-size: 16.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .task a { color: var(--blue); font-size: 13px; text-decoration: none; margin-left: 8px; font-weight: 500; }
+  /* Table switcher: one pill per open table (a table is an IRC channel) */
+  .tables { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: min(34vw, 560px); }
+  .tbl-list { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .tbl-list.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .tbl-list.more.end { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+  .tbl-list::-webkit-scrollbar { display: none; }
+  .tbl { display: inline-flex; align-items: center; flex: none; background: var(--inset); border: 1px solid var(--border); border-radius: 999px; transition: border-color .15s, background .15s; }
+  .tbl:hover { border-color: var(--border-strong); }
+  .tbl.on { background: var(--brand-bg); border-color: rgba(255,181,71,.4); }
+  .tbl-go { display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; padding: 4px 11px; border-radius: 999px; font-size: 13px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+  .tbl.on .tbl-go { color: var(--text); }
+  .tbl-go .sq { font-weight: 500; color: var(--dim); font-size: 12px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.tbl:not(.on) .tbl-go .sq { display: none; }
+@media (max-width: 1500px) { .tbl-go .sq, .tbl-add .t { display: none; } .tbl-go { padding: 4px 9px; } .tbl-add { padding: 4px 8px; } }
+  .tbl.on .tbl-go .sq { color: var(--muted); }
+  .tbl-x { display: grid; place-items: center; width: 20px; height: 20px; margin: 0 5px 0 -6px; border: 0; border-radius: 50%; background: none; color: var(--dim); padding: 0; }
+  .tbl-x:hover { background: var(--red-bg); color: #ffb3ad; }
+  .tbl-x .ic { width: 12px; height: 12px; }
+  .pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+  .pdot.debating { background: var(--brand); box-shadow: 0 0 0 3px var(--brand-bg); animation: breathe 1.8s ease-in-out infinite; }
+  .pdot.done { background: var(--green); }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 1px var(--brand-bg); } }
+  .unread { font-size: 10.5px; font-weight: 800; background: var(--iris); color: #120d2a; border-radius: 999px; padding: 0 6px; line-height: 16px; }
+  .tbl-add { flex: none; font-size: 13px; padding: 4px 10px; border-radius: 999px; color: var(--muted); }
+  .tbl-add .ic { width: 13px; height: 13px; }
+  .tbl-pop { position: absolute; top: calc(100% + 12px); left: 0; z-index: 30; width: 340px; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r); box-shadow: 0 18px 40px -12px rgba(0,0,0,.75); padding: 14px; display: grid; gap: 10px; animation: fade .12s ease-out; }
+  .tbl-pop h4 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+  .tbl-pop h4 .ic { color: var(--brand); }
+  .tbl-pop label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .tbl-pop input, .tbl-pop select { background: var(--inset); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; font-size: 14px; color: var(--text); font-weight: 400; }
+  .tbl-pop .chan { font-family: var(--mono); font-size: 12px; color: var(--dim); font-weight: 400; }
+  .tbl-pop .chan b { color: var(--brand); font-weight: 600; }
+  .tbl-pop .err { color: #ff9b94; font-size: 12.5px; }
+  .tbl-pop .note { color: var(--muted); font-size: 12.5px; }
+  .tbl-pop .acts { display: flex; gap: 8px; justify-content: flex-end; }
+  .tbl-pop.danger { border-color: rgba(248,81,73,.55); }
+  .toast { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 50; background: var(--raised); border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--text); box-shadow: var(--shadow); animation: fade .15s ease-out; }
+  .toast[hidden] { display: none; }
   .head-right { display: flex; align-items: center; gap: 12px; }
   .repo-link { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; color: var(--muted); }
   .repo-link:hover, .repo-link:focus-visible { background: var(--raised); color: var(--text); }
@@ -287,9 +325,15 @@
   .squad-card .avs .av { width: 22px; height: 22px; font-size: 7px; }
   .hero h3 { margin: 26px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .hero h3 .ic { color: var(--brand); }
-  .pick-note { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--inset); color: var(--muted); font-size: 13px; }
-  .pick-note b { color: var(--text); } .pick-note .ic { color: var(--muted); flex: none; } .pick-note .btn { margin-left: auto; }
-  .pick-note.on { border-color: rgba(255,181,71,.35); background: var(--brand-bg); } .pick-note.on .ic { color: var(--brand); }
+  .seat-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-left: 10px; border-left: 2px solid transparent; color: var(--muted); font-size: 13px; line-height: 22px; min-width: 0; }
+  .seat-line > .ic { flex: none; color: var(--dim); }
+  .seat-line.on { border-left-color: var(--brand); } .seat-line.on > .ic { color: var(--brand); }
+  .seat-line .sl-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seat-line b { color: var(--text); font-weight: 600; }
+  .seat-line .sl-avs { display: inline-flex; vertical-align: middle; margin: 0 6px 2px 4px; padding-left: 5px; }
+  .seat-line .sl-avs .av { width: 18px; height: 18px; font-size: 6.5px; border: 1.5px solid var(--panel); margin-left: -5px; }
+  .seat-line .link { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; }
+  .seat-line .link:hover, .seat-line .link:focus-visible { text-decoration: underline; }
   .team-ask { display: flex; gap: 8px; margin-top: 10px; }
   .team-ask input { flex: 1; background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 14px; }
   .teamcard { max-width: 1600px; margin: 20px auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; box-shadow: var(--shadow); }
@@ -329,6 +373,12 @@
   .chat-head b { font-size: 14px; }
   .chat-head .who { display: flex; }
   .chat-head .who .av { width: 24px; height: 24px; font-size: 8px; border: 2px solid var(--panel); margin-left: -6px; }
+  .chat-head .who { align-items: center; gap: 10px; }
+  .chat-head .who .grp { display: flex; padding-left: 6px; }
+  .chat-head .who .av.op { box-shadow: 0 0 0 1.5px var(--brand); z-index: 1; }
+  .chat-head .who .grp.watch .av { opacity: .5; filter: saturate(.4); width: 20px; height: 20px; font-size: 7px; }
+  .chat-head .who .grp.watch { padding-left: 10px; border-left: 1px solid var(--border); }
+  .chat-head .who .lbl { font-size: 11px; color: var(--dim); margin-left: 6px; white-space: nowrap; }
   .log { overflow-y: auto; padding: 14px 18px; display: grid; align-content: start; gap: 4px; }
   .msg { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 8px 8px; border-radius: 10px; }
   .msg:hover { background: rgba(255,255,255,.025); }
@@ -483,6 +533,7 @@
 <body>
 <header>
   <div class="brand"><img src="/assets/roundtable-wordmark-dark.svg" alt="roundtable"></div>
+  <nav class="tables" id="tables" aria-label="Tables"></nav>
   <div class="task" id="task"><div class="label">Task</div><div class="title">Waiting for a task</div></div>
   <div class="head-right">
     <div class="seg" role="tablist" aria-label="Layout"><button id="lay-both" class="on">Board + chat</button><button id="lay-chat">Chat only</button></div>
@@ -515,6 +566,7 @@
     </div>
   </section>
 </div>
+<div class="toast" id="toast" role="status" hidden></div>
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="plugins" hidden aria-label="Squads and marketplaces" role="dialog" aria-modal="true"></aside>
 
@@ -533,6 +585,7 @@ const STATUS = {
 const ICON = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   veto: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
   person: '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.9-3.9 3.7-6 7.2-6s6.3 2.1 7.2 6"/>',
   rethink: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/>',
@@ -577,6 +630,141 @@ const strip = (s) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d\x1f]/g,
 const linkify = (h) => h.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 const chips = (h) => h.replace(/\b(I\d+)\b/g, '<button class="chip" data-item="$1">$1</button>').replace(/\b(\d{3}-FR-\d{3})\b/g, '<button class="chip" data-req="$1">$1</button>');
 const gwt = (h) => h.replace(/\b(GIVEN|WHEN|THEN)\b/g, '<b>$1</b>');
+
+/* ---------- Tables: each is an IRC channel with its own board, chat, squad and task ---------- */
+const MAIN = "roundtable";
+const TABLE_NAME = /^[a-z0-9][a-z0-9-]{0,23}$/;
+let mainChannel = "#roundtable", maxTables = 3;
+let tables = [{ name: MAIN, channel: mainChannel, main: true, squad: null, phase: "idle" }];
+let tablesKnown = false;
+const boards = new Map();   // table name -> board state (null while the orchestrator is offline)
+const chanData = new Map(); // lowercased channel -> { events, users, topic, unread }
+let urlTable = new URLSearchParams(location.search).get("table");
+if (urlTable === MAIN) urlTable = null;
+let current = MAIN, urlTimer = 0;
+let connectedAt = Date.now();
+const tbl = { pop: null, name: "", squad: "", error: "", pending: null };
+const curTable = () => tables.find((t) => t.name === current) ?? tables.find((t) => t.main) ?? tables[0];
+const curChannel = () => curTable()?.channel ?? mainChannel;
+function chanOf(c) {
+  const k = (c || mainChannel).toLowerCase();
+  if (!chanData.has(k)) chanData.set(k, { events: [], users: [], topic: "", unread: 0 });
+  return chanData.get(k);
+}
+const phaseKind = (p) => (!p || p === "idle" ? "idle" : p === "done" ? "done" : "debating");
+const PHASE_TIP = { idle: "waiting for a task", debating: "debating", done: "decided" };
+let toastTimer = 0;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 5000);
+}
+function renderTables() {
+  const atCap = tables.length >= maxTables;
+  const pills = tables.map((t) => {
+    const b = boards.get(t.name);
+    const phase = phaseKind(b?.phase ?? t.phase);
+    const label = b?.squad?.label ?? t.squad?.label ?? "";
+    const unread = t.name === current ? 0 : chanOf(t.channel).unread;
+    const tip = `${t.channel}${label ? ` · ${label}` : ""} · ${PHASE_TIP[phase]}${(b?.task?.title ?? t.task?.title) ? ` · ${b?.task?.title ?? t.task.title}` : ""}`;
+    return `<div class="tbl ${t.name === current ? "on" : ""}"><button class="tbl-go" data-table="${esc(t.name)}" title="${esc(tip)}" ${t.name === current ? 'aria-current="page"' : ""}><span class="pdot ${phase}"></span>${esc(t.main ? t.channel : t.name)}${label && tables.length > 1 ? `<span class="sq">${esc(label)}</span>` : ""}${unread ? `<span class="unread" title="${unread} new">${unread > 99 ? "99+" : unread}</span>` : ""}</button>${t.main ? "" : `<button class="tbl-x" data-table-close="${esc(t.name)}" aria-label="Close table ${esc(t.name)}" title="Close this table">${ic("x")}</button>`}</div>`;
+  }).join("");
+  const add = `<button class="btn ghost tbl-add" data-table-new aria-label="Open a table" ${atCap ? "disabled" : ""} title="${atCap ? `At most ${maxTables} tables at once: close one first` : "Open another table: its own channel, squad and debate"}">${ic("plus")}<span class="t"> Table</span></button>`;
+  $("tables").innerHTML = `<div class="tbl-list">${pills}</div>${add}${tablePop()}`;
+  const list = $("tables").querySelector(".tbl-list");
+  list.querySelector(".tbl.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  fadeEdges(list);
+  list.onscroll = () => fadeEdges(list);
+  list.onwheel = (ev) => { if (list.scrollWidth > list.clientWidth && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { list.scrollLeft += ev.deltaY; ev.preventDefault(); } };
+  const ni = $("tbl-name");
+  if (ni && tbl.focus) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); tbl.focus = false; }
+}
+function fadeEdges(list) {
+  const more = list.scrollWidth > list.clientWidth + 1;
+  list.classList.toggle("more", more);
+  list.classList.toggle("end", more && list.scrollLeft + list.clientWidth >= list.scrollWidth - 2);
+}
+function squadOptions() {
+  const opts = new Map();
+  for (const [id, sq] of Object.entries(catalog?.squads ?? {})) opts.set(id, `${sq.label} (installed)`);
+  for (const p of allPlugins()) if (!opts.has(p.id) && isTeam(p)) opts.set(p.id, `${p.name} · ${p.market}`);
+  const seated = boards.get(current)?.squad?.name ?? curTable()?.squad?.name;
+  if (seated && !opts.has(seated)) opts.set(seated, curTable()?.squad?.label ?? seated);
+  return opts;
+}
+function tablePop() {
+  if (tbl.pop === "new") {
+    const opts = squadOptions();
+    if (!tbl.squad) tbl.squad = chosenSquad ?? boards.get(current)?.squad?.name ?? curTable()?.squad?.name ?? catalog?.defaultSquad ?? "";
+    if (tbl.squad && !opts.has(tbl.squad)) opts.set(tbl.squad, tbl.squad);
+    const name = tbl.name.trim();
+    return `<form class="tbl-pop" id="tbl-form" autocomplete="off"><h4>${ic("table")} Open a table</h4>
+      <label>Name <input id="tbl-name" value="${esc(tbl.name)}" placeholder="billing" maxlength="24" spellcheck="false" aria-describedby="tbl-chan"><span class="chan" id="tbl-chan">channel <b>#rt-${esc(name || "name")}</b></span></label>
+      <label>Squad <select id="tbl-squad">${[...opts].map(([id, label]) => `<option value="${esc(id)}" ${id === tbl.squad ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
+      ${tbl.error ? `<div class="err">${esc(tbl.error)}</div>` : tbl.pending ? `<div class="note">Opening #rt-${esc(tbl.pending)}…</div>` : `<div class="note">Its own channel, task and debate. The same squad can sit at several tables.</div>`}
+      <div class="acts"><button class="btn mini ghost" type="button" data-table-cancel>Cancel</button><button class="btn mini primary" type="submit" ${tbl.pending ? "disabled" : ""}>Open</button></div></form>`;
+  }
+  if (tbl.pop?.startsWith("close:")) {
+    const t = tables.find((x) => x.name === tbl.pop.slice(6));
+    if (!t) return "";
+    const busy = phaseKind(boards.get(t.name)?.phase ?? t.phase) === "debating";
+    return `<div class="tbl-pop danger" role="alertdialog" aria-label="Close table"><h4>${ic("trash")} Close ${esc(t.channel)}?</h4><div class="note">${busy ? "Its debate stops now and " : ""}The bots leave the channel. Saved decisions and specs stay on disk.</div>
+      <div class="acts"><button class="btn mini ghost" data-table-cancel>Cancel</button><button class="btn mini danger solid" data-table-confirm="${esc(t.name)}">${ic("trash")} Close table</button></div></div>`;
+  }
+  return "";
+}
+function tableError(name) {
+  if (!TABLE_NAME.test(name)) return "Use lowercase letters, digits and dashes (up to 24), starting with a letter or digit.";
+  if (name === MAIN || tables.some((t) => t.name === name)) return `A table called ${name} is already open.`;
+  if (tables.length >= maxTables) return `At most ${maxTables} tables at once: close one first.`;
+  return "";
+}
+async function openTable() {
+  const name = tbl.name.trim(), squad = $("tbl-squad")?.value ?? tbl.squad;
+  tbl.error = tableError(name);
+  if (tbl.error) { tbl.focus = true; return renderTables(); }
+  tbl.pending = name; renderTables();
+  const ok = await say(`!table new ${name}${squad ? ` ${squad}` : ""}`, mainChannel);
+  if (!ok) { tbl.pending = null; tbl.error = "Couldn't send it to the channel."; return renderTables(); }
+  setTimeout(() => {
+    if (tbl.pending !== name) return;
+    tbl.pending = null; tbl.error = `No table yet. MediatorBot answers in ${mainChannel}.`;
+    renderTables();
+  }, 20000);
+}
+/** Shows one table: its board, its channel's chat and members. */
+function switchTable(name, quiet = false) {
+  if (!tables.some((t) => t.name === name)) name = MAIN;
+  const changed = name !== current;
+  current = name;
+  const u = new URL(location.href);
+  if (name === MAIN) u.searchParams.delete("table"); else u.searchParams.set("table", name);
+  history.replaceState(null, "", u);
+  chanOf(curChannel()).unread = 0;
+  if (changed || !quiet) {
+    state = boards.get(current) ?? null;
+    prev = new Map(); prevReqs = new Map(); openItems.clear();
+    showHero = false; notReadyOpen = false; chosenSquad = null; catalogFor = ""; view = "debate"; autoSpecFor = null;
+    renderLog(); renderBoard(); renderPlugins();
+  }
+  $("chan").textContent = curChannel();
+  $("chan").title = chanOf(curChannel()).topic;
+  setUsers(chanOf(curChannel()).users);
+  renderTables();
+}
+/** Falls back to the main table when the shown one isn't open (closed, or a stale ?table= link). */
+function ensureCurrent(closedName) {
+  if (tables.some((t) => t.name === current)) return false;
+  const gone = closedName ?? current;
+  if (gone !== MAIN) toast(`The table ${gone} ${closedName ? "was closed" : "isn't open"}: showing ${mainChannel}.`);
+  switchTable(MAIN);
+  return true;
+}
+function renderLog() {
+  $("log").innerHTML = ""; lastNick = null; lastText = null;
+  for (const e of chanOf(curChannel()).events) addMsg(e);
+  $("log").scrollTop = $("log").scrollHeight;
+}
 
 /* ---------- Board ---------- */
 function stepper(s) {
@@ -929,10 +1117,11 @@ async function pmAct(act, id) {
 }
 function pluginRow(p, active) {
   const i = pm.insp[p.id], busy = pm.busy[p.id], seated = active === p.id;
+  const elsewhere = tables.filter((t) => (boards.get(t.name)?.squad?.name ?? t.squad?.name) === p.id).map((t) => t.channel);
   const open = pm.expanded.has(p.id);
   const canSeat = p.installed || i?.canSeat !== false;
   const tags = [
-    seated ? `<span class="pill seat">${ic("table")} at the table</span>` : p.installed ? `<span class="pill ok">${ic("check")} installed${p.installed.version ? ` v${esc(p.installed.version)}` : ""}</span>` : "",
+    seated ? `<span class="pill seat">${ic("table")} at the table</span>` : elsewhere.length ? `<span class="pill seat" title="Seated at ${esc(elsewhere.join(", "))}">${ic("table")} at ${esc(elsewhere[0])}</span>` : p.installed ? `<span class="pill ok">${ic("check")} installed${p.installed.version ? ` v${esc(p.installed.version)}` : ""}</span>` : "",
     p.update ? `<span class="pill warn">${ic("up")} v${esc(p.version)} available</span>` : "",
   ].join("");
   const b = (act, text, cls = "", dis = false, tip = "") => `<button class="btn mini ${cls}" data-pm="${act}" data-id="${esc(p.id)}" ${dis || busy ? "disabled" : ""} ${tip ? `title="${esc(tip)}"` : ""}>${text}</button>`;
@@ -940,7 +1129,7 @@ function pluginRow(p, active) {
     : !p.installed ? b("install", `${ic("down")} Install`, "", !canSeat, canSeat ? "Fetch its agents and skills as a squad" : `Can't seat: ${i?.reason ?? ""}`)
     : [seated ? "" : b("seat", `${ic("table")} Seat squad`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this squad for the next task"),
        p.update ? b("update", `${ic("up")} Update`) : "",
-       b("uninstall", `${ic("trash")}`, "ghost", seated, seated ? "Seat another squad first" : "Uninstall")].join("");
+       b("uninstall", `${ic("trash")}`, "ghost", seated || elsewhere.length > 0, seated ? "Seat another squad first" : elsewhere.length ? `Seated at ${elsewhere.join(", ")}: close that table or seat another squad first` : "Uninstall")].join("");
   const members = p.installed
     ? p.installed.team.map((t) => `<div class="mem"><div class="av" style="--c:${esc(t.color ?? color(t.nick))}">${esc(t.short ?? short(t.nick))}</div><div><div class="mn">${esc(t.nick)}</div><div class="md">${esc(t.role)}</div></div><div>${t.veto ? `<span class="mtag veto">${ic("veto")} veto</span>` : ""}${t.duty ? ` <span class="mtag">${t.duty === "edge-cases" ? "edge cases" : "readiness"}</span>` : ""}</div></div>`).join("")
     : (i?.agents ?? []).map((a) => `<div class="mem"><div class="av" style="--c:${color(a.name)}">${esc(a.name.slice(0, 2).toUpperCase())}</div><div><div class="mn">${esc(a.name)}</div><div class="md">${esc((a.description || "No description").slice(0, 160))}</div></div><div>${a.hidden ? `<span class="mtag" title="disable-model-invocation: true">not seated</span>` : ""}</div></div>`).join("");
@@ -1129,13 +1318,20 @@ function pickSquad(id) {
 function squadName(id) {
   return catalog?.squads?.[id]?.label ?? allPlugins().find((p) => p.id === id)?.name ?? id;
 }
+function squadTeam(id, s) {
+  if (id && id === s?.squad?.name && s.members?.length) return s.members.map((m) => m.nick);
+  return catalog?.squads?.[id]?.team?.map((m) => m.nick) ?? pm.insp[id]?.agents?.map((a) => a.name) ?? [];
+}
+/** One quiet line under the task input: who sits at the selected table, or who will after a pick. */
 function pickNote(s) {
-  const seated = s?.squad?.name;
+  const seated = s?.squad?.name ?? curTable()?.squad?.name;
+  const seatedLabel = s?.squad?.label ?? curTable()?.squad?.label ?? (seated ? squadName(seated) : "");
+  const avs = (id) => { const t = squadTeam(id, s); return t.length ? `<span class="sl-avs">${t.slice(0, 6).map((n) => av(n)).join("")}</span>` : ""; };
   if (chosenSquad && chosenSquad !== seated) {
     const installed = !!catalog?.squads?.[chosenSquad];
-    return `<div class="pick-note on">${ic("table")}<span>Next debate: <b>${esc(squadName(chosenSquad))}</b>. ${installed ? "It takes the seats" : "It's installed and takes the seats"} when you start${seated ? `, replacing ${esc(s.squad.label ?? squadName(seated))}` : ""}.</span><button class="btn mini ghost" data-unpick>${seated ? `Keep ${esc(s.squad.label ?? squadName(seated))}` : "Undo"}</button></div>`;
+    return `<div class="seat-line on" title="${installed ? "Takes the seats" : "Installed and seated"} when you start the debate">${ic("table")}<span class="sl-txt">Squad ${avs(chosenSquad)}<b>${esc(squadName(chosenSquad))}</b>${seated ? ` · replaces ${esc(seatedLabel)}` : ""} · <button class="link" data-unpick>Undo</button></span></div>`;
   }
-  return seated ? `<div class="pick-note">${ic("table")}<span>At the table: <b>${esc(s.squad.label ?? squadName(seated))}</b>. Pick another squad below to use it for this task.</span></div>` : "";
+  return seated ? `<div class="seat-line">${ic("table")}<span class="sl-txt">At the table: ${avs(seated)}<b>${esc(seatedLabel)}</b> · <button class="link" data-goto-squads>change below</button></span></div>` : "";
 }
 
 function squadCards(s) {  if (!catalog) return `<div class="thinking">Loading squads</div>`;
@@ -1176,7 +1372,7 @@ function hero(s) {
     <form class="start-row" id="start"><input id="start-input" placeholder="${isIssue ? "owner/repo#123 or issue URL" : "What should we build?"}" aria-label="Task"><button class="btn primary" type="submit">${ic("bolt")} Start debate</button></form>
     ${pickNote(s)}
     <div class="examples">Try: ${(isIssue ? ["cli/cli#15211"] : ["Build a habit tracker app", "A lunch poll for the office", "Book meeting rooms"]).map((e) => `<button data-example="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-    <h3>${ic("table")} Installed squads</h3>
+    <h3 id="squad-picks">${ic("table")} Installed squads</h3>
     ${squadCards(s)}
     <h3>${ic("store")} Squads in your marketplaces <span class="h3note">each squad ships as a Copilot plugin: its custom agents take the seats, its skills are shared</span></h3>
     ${marketCards()}
@@ -1194,7 +1390,11 @@ function renderBoard() {
   $("stop").disabled = !running || ["design", "decision", "spec"].includes(s.phase);
   $("publish").disabled = !(s && s.phase === "done" && s.task?.url);
   if (!s) {
-    board.innerHTML = `<div class="offline">The orchestrator isn't running. Start it with <span class="mono">npm start</span>; you can still chat in the channel.</div>`;
+    $("squadlabel").textContent = curTable()?.squad?.label ? `· ${curTable().squad.label}` : "";
+    $("task").innerHTML = `<div class="label">Task</div><div class="title">${curTable()?.main === false ? "Opening the table…" : "Waiting for a task"}</div>`;
+    board.innerHTML = curTable()?.main === false && tablesKnown
+      ? `<div class="offline">Setting the table in <span class="mono">${esc(curChannel())}</span>: the squad is taking its seats.</div>`
+      : `<div class="offline">The orchestrator isn't running. Start it with <span class="mono">npm start</span>; you can still chat in the channel.</div>`;
     return;
   }
   learn(s.members);
@@ -1326,47 +1526,154 @@ function addMsg(e) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
+/** Members arrive as {nick, modes} (or plain nicks from an older server). With modes, MediatorBot (+o) and the
+ *  voiced squad sit at the table; everyone else is watching. Without modes it's one flat row like before. */
 function setUsers(list) {
-  $("who").innerHTML = list.slice(0, 10).map((n) => av(n)).join("");
-  $("who").title = list.join(", ");
+  const ms = (list ?? []).map((u) => (typeof u === "string" ? { nick: u, modes: [] } : { nick: u.nick, modes: u.modes ?? [] }));
+  const rank = (m) => (m.modes.some((x) => "qaoh".includes(x)) ? 0 : m.modes.includes("v") ? 1 : 2);
+  const tip = (m) => `${m.nick}${rank(m) === 0 ? " · moderator" : rank(m) === 1 ? " · at the table" : ms.some((x) => x.modes.includes("v")) ? " · watching" : ""}`;
+  const one = (m) => av(m.nick, rank(m) === 0 ? "op" : "").replace(`title="${esc(m.nick)}"`, `title="${esc(tip(m))}"`);
+  if (!ms.some((m) => m.modes.includes("v"))) {
+    $("who").innerHTML = ms.slice(0, 10).map(one).join("");
+    $("who").title = ms.map((m) => m.nick).join(", ");
+    return;
+  }
+  const seat = ms.filter((m) => rank(m) < 2).sort((a, b) => rank(a) - rank(b));
+  const watch = ms.filter((m) => rank(m) === 2);
+  $("who").title = "";
+  $("who").innerHTML = `<span class="grp" title="${esc(`At the table: ${seat.map((m) => m.nick).join(", ")}`)}">${seat.slice(0, 10).map(one).join("")}</span>`
+    + (watch.length ? `<span class="grp watch" title="${esc(`Watching: ${watch.map((m) => m.nick).join(", ")}`)}">${watch.slice(0, 4).map(one).join("")}${watch.length > 4 ? `<span class="lbl">+${watch.length - 4}</span>` : ""}<span class="lbl">watching</span></span>` : "");
 }
 
 /* ---------- Wiring ---------- */
-async function say(text) {
-  text = text.trim();
-  if (!text) return;
-  const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-  if (!r.ok) addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${await r.text()}` });
+/** Sends a line to a channel: the shown table's channel unless told otherwise. Resolves true when sent. */
+async function say(text, channel = curChannel()) {
+  text = String(text ?? "").trim();
+  if (!text) return false;
+  try {
+    const r = await fetch("/api/say", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, channel }) });
+    if (r.ok) return true;
+    const body = await r.json().catch(() => ({}));
+    addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${body.error ?? r.statusText}` });
+  } catch (e) { addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${e.message}` }); }
+  return false;
+}
+
+function onTables(list, max) {
+  tablesKnown = true;
+  if (max) maxTables = max;
+  const before = new Set(tables.map((t) => t.name));
+  tables = list?.length ? list : [{ name: MAIN, channel: mainChannel, main: true, squad: null, phase: "idle" }];
+  for (const k of before) if (!tables.some((t) => t.name === k)) boards.delete(k);
+  if (tbl.pending && tables.some((t) => t.name === tbl.pending)) {
+    const name = tbl.pending;
+    tbl.pending = null; tbl.pop = null; tbl.name = ""; tbl.squad = ""; tbl.error = "";
+    switchTable(name);
+    return;
+  }
+  if (tbl.pop?.startsWith("close:") && !tables.some((t) => t.name === tbl.pop.slice(6))) tbl.pop = null;
+  // A ?table= link can arrive before the web client has heard of that table: give it a moment before falling back.
+  if (urlTable) {
+    if (tables.some((t) => t.name === urlTable)) { const n = urlTable; urlTable = null; switchTable(n); return; }
+    if (!urlTimer) urlTimer = setTimeout(() => {
+      if (!urlTable) return;
+      toast(`The table ${urlTable} isn't open: showing ${mainChannel}.`);
+      urlTable = null; switchTable(current, true);
+    }, 5000);
+  }
+  const closed = [...before].find((n) => n === current && !tables.some((t) => t.name === n));
+  if (ensureCurrent(closed)) return;
+  $("chan").textContent = curChannel();
+  renderTables();
+  if (!state) renderBoard();
 }
 
 const es = new EventSource("/events");
+es.onopen = () => {
+  chanData.clear(); boards.clear();
+  connectedAt = Date.now();
+  renderLog();
+};
 es.onmessage = (m) => {
   const e = JSON.parse(m.data);
-  if (e.type === "msg" || e.type === "info") addMsg(e);
-  else if (e.type === "users") setUsers(e.users);
-  else if (e.type === "state") {
+  if (e.type === "msg" || e.type === "info" || e.type === "topic" || e.type === "users") {
+    const c = chanOf(e.channel);
+    const here = (e.channel || mainChannel).toLowerCase() === curChannel().toLowerCase();
+    if (e.type === "users") { c.users = e.users ?? []; if (here) setUsers(c.users); return; }
+    if (e.type === "topic") { c.topic = e.topic ?? ""; if (here) $("chan").title = c.topic; return; }
+    c.events.push(e);
+    if (c.events.length > 1000) c.events.shift();
+    if (here) addMsg(e);
+    else if (e.type === "msg" && e.ts > connectedAt && e.nick !== me) { c.unread++; renderTables(); }
+  } else if (e.type === "tables") {
+    onTables(e.tables, e.max);
+  } else if (e.type === "closed") {
+    const name = e.table;
+    if (tables.some((t) => t.name === name) && name !== MAIN) {
+      tables = tables.filter((t) => t.name !== name);
+      boards.delete(name);
+      if (!ensureCurrent(name)) renderTables();
+    }
+  } else if (e.type === "state") {
+    const name = e.table ?? MAIN;
+    const old = boards.get(name) ?? null;
+    boards.set(name, e.state);
+    if (name !== current) { renderTables(); return; }
     if (e.state && state && e.state.task?.title !== state.task?.title) prev = new Map();
     if (e.state && e.state.phase === "opening" && state?.phase !== "opening") showHero = false;
     state = e.state; renderBoard(); renderPlugins();
+    if (old?.phase !== e.state?.phase || old?.squad?.name !== e.state?.squad?.name) renderTables();
   } else if (e.type === "status") {
     me = e.nick;
-    $("chan").textContent = e.channel;
+    if (e.channel && e.channel !== mainChannel) {
+      const main = tables.find((t) => t.main);
+      if (main) main.channel = e.channel;
+      mainChannel = e.channel;
+    }
+    $("chan").textContent = curChannel();
     $("conn").classList.toggle("on", e.connected);
     $("conntext").textContent = e.connected ? `IRC ${e.server}` : `IRC offline`;
+    renderTables();
   }
 };
 es.onerror = () => { $("conn").classList.remove("on"); $("conntext").textContent = "reconnecting"; };
 
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "tbl-name") {
+    tbl.name = ev.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    if (ev.target.value !== tbl.name) ev.target.value = tbl.name;
+    tbl.error = "";
+    const c = $("tbl-chan");
+    if (c) c.innerHTML = `channel <b>#rt-${esc(tbl.name || "name")}</b>`;
+    const err = $("tables").querySelector(".tbl-pop .err");
+    if (err) err.remove();
+  } else if (ev.target.id === "tbl-squad") tbl.squad = ev.target.value;
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && tbl.pop) { tbl.pop = null; renderTables(); } });
+document.addEventListener("click", (ev) => {
+  if (tbl.pop && !ev.target.closest("#tables")) { tbl.pop = null; tbl.error = ""; renderTables(); }
+});
+
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button");
   if (!t) return;
-  if (t.dataset.mpToggle) { mpSet(t.dataset.mpToggle, t.getAttribute("aria-expanded") !== "true"); if (pm.open) renderPlugins(); }
+  if (t.dataset.table) { tbl.pop = null; urlTable = null; switchTable(t.dataset.table); }
+  else if (t.dataset.tableNew !== undefined) { tbl.pop = tbl.pop === "new" ? null : "new"; tbl.error = ""; tbl.focus = true; renderTables(); }
+  else if (t.dataset.tableClose) { tbl.pop = `close:${t.dataset.tableClose}`; renderTables(); }
+  else if (t.dataset.tableCancel !== undefined) { tbl.pop = null; tbl.error = ""; renderTables(); }
+  else if (t.dataset.tableConfirm) {
+    const name = t.dataset.tableConfirm;
+    tbl.pop = null; renderTables();
+    say(`!table close ${name}`, mainChannel).then((ok) => ok && toast(`Closing ${name}…`));
+  }
+  else if (t.dataset.mpToggle) { mpSet(t.dataset.mpToggle, t.getAttribute("aria-expanded") !== "true"); if (pm.open) renderPlugins(); }
   else if (t.dataset.toggle) {
     const id = t.dataset.toggle;
     openItems.has(id) ? openItems.delete(id) : openItems.add(id);
     renderBoard();
   } else if (t.dataset.squad || t.dataset.plugin) { pickSquad(t.dataset.squad || t.dataset.plugin); }
   else if (t.dataset.unpick !== undefined) { chosenSquad = null; renderBoard(); }
+  else if (t.dataset.gotoSquads !== undefined) $("squad-picks")?.scrollIntoView({ behavior: "smooth", block: "start" });
   else if (t.dataset.pmOpen) openPlugins(["markets", "local"].includes(t.dataset.pmOpen) ? t.dataset.pmOpen : "plugins");
   else if (t.dataset.item) {
     if (view === "spec") { view = "debate"; }
@@ -1390,6 +1697,7 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  if (ev.target.id === "tbl-form") { openTable(); return; }
   if (ev.target.id === "start") {
     const v = $("start-input").value.trim();
     if (!v) return;
@@ -1458,6 +1766,7 @@ $("publish").onclick = () => say("!publish");
 $("open-plugins").insertAdjacentHTML("afterbegin", ic("plugin"));
 $("open-plugins").onclick = openPlugins;
 renderBoard();
+renderTables();
 </script>
 </body>
 </html>

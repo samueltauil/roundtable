@@ -2,7 +2,7 @@ import { CopilotClient, defineTool, approveAll } from "@microsoft/copilot-sdk";
 import type { Config } from "./config.ts";
 import { ROOT, loadAgent, loadSkill } from "./config.ts";
 import { clamp, systemPrompt } from "./agent.ts";
-import type { IrcBot } from "./irc/bot.ts";
+import type { ChannelBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
 import type { Ledger } from "./ledger.ts";
 import type { Transcript } from "./transcript.ts";
@@ -21,7 +21,7 @@ export interface Assignment {
 export async function mediate(
   client: CopilotClient,
   cfg: Config,
-  bot: IrcBot,
+  bot: ChannelBot,
   ledger: Ledger,
   transcript: Transcript,
   roster: string,

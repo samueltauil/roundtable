@@ -4,7 +4,7 @@ import { CopilotClient } from "@microsoft/copilot-sdk";
 import type { Config, MemberConfig } from "./config.ts";
 import { ROOT, loadConfig, loadSkill, selectSquad } from "./config.ts";
 import { TeamAgent, type Phase } from "./agent.ts";
-import { IrcBot, fmt } from "./irc/bot.ts";
+import { fmt, type ChannelBot } from "./irc/bot.ts";
 import { Ledger, type Item, type Status, type VoteChoice } from "./ledger.ts";
 import { LessonBook, type Lesson } from "./lessons.ts";
 import { mediate, type Assignment } from "./mediator.ts";
@@ -12,6 +12,7 @@ import { SpecDraft, type GateValue, type SpecState } from "./spec.ts";
 import { designSquad, type SquadDesign } from "./squad-designer.ts";
 import { Transcript, type Line } from "./transcript.ts";
 import type { Task } from "./task.ts";
+import { MAIN_TABLE } from "./tables.ts";
 
 export interface RunResult {
   task: Task;
@@ -56,6 +57,8 @@ export interface LessonNote {
 
 /** Structured view of the debate for UIs. The ledger stays the source of truth. */
 export interface BoardState {
+  /** The table (channel) this board belongs to. */
+  table: { name: string; channel: string };
   phase: BoardPhase;
   round: number;
   maxRounds: number;
@@ -90,7 +93,27 @@ export interface BoardState {
 }
 
 /** Connects the IRC bots for a squad (reusing connected ones) and disconnects bots that left the squad. */
-export type BotPool = (team: MemberConfig[]) => Promise<Map<string, IrcBot>>;
+export type BotPool = (team: MemberConfig[]) => Promise<Map<string, ChannelBot>>;
+
+let lastChange = 0;
+
+/**
+ * Hands out OpenSpec change numbers (001, 002, ...) for the whole process. It counts the specs already in
+ * the runs folder and never repeats a number it handed out, so two tables finishing together can't collide.
+ */
+export function nextChangeNumber(runs = join(ROOT, "runs")): string {
+  const onDisk = existsSync(runs) ? readdirSync(runs).filter((d) => existsSync(join(runs, d, "openspec"))).length : 0;
+  lastChange = Math.max(lastChange, onDisk) + 1;
+  return String(lastChange).padStart(3, "0");
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+class TableClosed extends Error {
+  constructor() {
+    super("this table was closed");
+  }
+}
 
 /** Drives one task from intake to an agreed, assigned MVP. Code owns the flow; agents own the arguments. */
 export class Roundtable {
@@ -116,15 +139,45 @@ export class Roundtable {
   private readonly mentions = new Map<string, number>();
   private readonly sinks: ((l: Line) => void)[] = [];
   private readonly stateListeners: ((s: BoardState) => void)[] = [];
+  /** Set once the table is closed; nothing new starts here after that. */
+  closed = false;
+  /** The run or squad design in progress, so closing can wait for it to wind down. */
+  private current?: Promise<unknown>;
+  readonly table: { name: string; channel: string };
 
   constructor(
     private cfg: Config,
     private readonly client: CopilotClient,
-    readonly mediator: IrcBot,
+    readonly mediator: ChannelBot,
     private readonly botPool: BotPool,
     lessonBook = new LessonBook(),
+    table?: { name: string; channel: string },
   ) {
     this.lessonBook = lessonBook;
+    this.table = table ?? { name: MAIN_TABLE, channel: cfg.irc.channel };
+  }
+
+  /**
+   * Closes the table. It goes silent at once (nothing more reaches the channel, no more state updates),
+   * in-flight Copilot turns are aborted and their sessions disconnected, and any debate stops at the next
+   * step (no vote, spec or retro). Waits (up to 15 s) for the run to wind down.
+   */
+  async close(): Promise<void> {
+    this.closed = true;
+    this.stopRequested = true;
+    this.mediator.mute();
+    for (const a of this.agents) a.bot.mute();
+    const busy = this.current;
+    await Promise.all(this.agents.map((a) => a.stop()));
+    if (busy) await Promise.race([busy.catch(() => undefined), sleep(15000)]);
+  }
+
+  private checkOpen(): void {
+    if (this.closed) throw new TableClosed();
+  }
+
+  private get topicName(): string {
+    return this.table.name === MAIN_TABLE ? "roundtable" : `roundtable/${this.table.name}`;
   }
 
   private get learning(): boolean {
@@ -141,8 +194,10 @@ export class Roundtable {
    */
   async useSquad(name = this.cfg.squad): Promise<void> {
     if (this.running) throw new Error("a debate is running; switch squads after it ends");
+    this.checkOpen();
     const cfg = selectSquad(loadConfig(), name);
     const bots = await this.botPool(cfg.team);
+    this.checkOpen();
     this.cfg = cfg;
     this.roster = cfg.team
       .map((m) => `- ${m.nick}: ${m.role}${m.veto ? " (holds a veto)" : ""}`)
@@ -198,6 +253,7 @@ export class Roundtable {
   }
 
   emit(): void {
+    if (this.closed) return;
     const s = this.state();
     for (const fn of this.stateListeners) fn(s);
   }
@@ -234,6 +290,7 @@ export class Roundtable {
       : [];
     const t = this.task;
     return {
+      table: { ...this.table },
       phase: this.phase,
       round: this.round,
       maxRounds: this.cfg.debate.maxRounds,
@@ -260,7 +317,21 @@ export class Roundtable {
    * Copilot designs a squad from a request like "a squad with a data engineer and a skeptical CFO",
    * saves it (new members become .agent.md profiles) and switches to it for the next task.
    */
-  async designSquad(request: string, by: string): Promise<SquadDesign> {
+  designSquad(request: string, by: string): Promise<SquadDesign> {
+    return this.track(this.designSquadNow(request, by));
+  }
+
+  private async track<T>(p: Promise<T>): Promise<T> {
+    this.current = p;
+    try {
+      return await p;
+    } finally {
+      if (this.current === p) this.current = undefined;
+    }
+  }
+
+  private async designSquadNow(request: string, by: string): Promise<SquadDesign> {
+    this.checkOpen();
     if (this.running) throw new Error("a debate or squad design is already running");
     this.running = true;
     const before = this.phase;
@@ -271,7 +342,7 @@ export class Roundtable {
     this.spec = undefined;
     this.squadDesign = { request, requestedBy: by, members: [] };
     this.phase = "design";
-    this.mediator.topic(`roundtable | Designing a squad for ${by} | !task <idea> when it's ready`);
+    this.mediator.topic(`${this.topicName} | Designing a squad for ${by} | !task <idea> when it's ready`);
     this.announce(`${fmt.bold("New squad")} requested by ${by}: ${request}. Designing it now; new members become .github/agents profiles.`);
     this.emit();
     let design: SquadDesign;
@@ -325,7 +396,7 @@ export class Roundtable {
     const tally = l
       ? `${l.byStatus("accepted").length} accepted, ${l.contested().length} contested, minds changed: ${l.mindsChanged}`
       : "waiting for a task";
-    this.mediator.topic(`roundtable | ${label} | ${tally} | !task <idea> or !issue owner/repo#N`);
+    this.mediator.topic(`${this.topicName} | ${label} | ${tally} | !task <idea> or !issue owner/repo#N`);
     this.emit();
   }
 
@@ -372,12 +443,18 @@ export class Roundtable {
   }
 
   private async turn(agent: TeamAgent, phase: Phase, instructions: string): Promise<number> {
+    if (this.closed) return 0;
     const news = Transcript.render(this.transcript.since(agent.nick));
     const prompt = `${instructions}\n\nNew in the channel since your last turn:\n${news}\n\nLedger:\n${this.ledger!.snapshot()}`;
     return agent.turn(phase, prompt);
   }
 
-  async run(task: Task): Promise<RunResult> {
+  run(task: Task): Promise<RunResult> {
+    return this.track(this.runNow(task));
+  }
+
+  private async runNow(task: Task): Promise<RunResult> {
+    this.checkOpen();
     if (this.running) throw new Error("a debate is already running");
     await this.useSquad();
     this.running = true;
@@ -465,6 +542,7 @@ export class Roundtable {
       if (this.stopRequested) this.announce("Moderator stop requested. Calling the vote.");
 
       // Vote
+      this.checkOpen();
       const toVote = ledger.contested();
       if (toVote.length) {
         this.setTopic("Vote", "vote");
@@ -479,6 +557,7 @@ export class Roundtable {
       this.emit();
 
       // Decision
+      this.checkOpen();
       this.setTopic("Decision", "decision");
       const accepted = ledger.byStatus("accepted");
       const parked = [...ledger.byStatus("deferred"), ...ledger.byStatus("rejected"), ...ledger.byStatus("superseded"), ...ledger.byStatus("withdrawn")];
@@ -495,9 +574,11 @@ export class Roundtable {
       this.summary = summary;
 
       // Spec: owners draft OpenSpec requirements and scenarios, QA and Review challenge, a person opens the gate
+      this.checkOpen();
       if (assignments.length) await this.specify(task, ledger, assignments, summary, dir);
 
       // Retro: each seat may keep one lesson for its next debate
+      this.checkOpen();
       if (this.learning) await this.retro(ledger);
 
       this.setTopic(this.spec ? "Waiting for the Ready to build gate" : "Done", "done");
@@ -588,11 +669,11 @@ export class Roundtable {
   }
 
   private async specify(task: Task, ledger: Ledger, assignments: Assignment[], summary: string, dir: string): Promise<void> {
-    const prefix = this.nextChangeNumber();
+    const prefix = nextChangeNumber();
     const why = [task.title, task.body ? task.body.replace(/\s+/g, " ").slice(0, 600) : "", task.source.kind === "issue" ? `Source: ${task.source.url}` : ""]
       .filter(Boolean)
       .join(" ");
-    const spec = new SpecDraft(prefix, task.title, why.length >= 60 ? why : `${why}. Requested in #roundtable; the squad debated scope before writing any code.`, summary, assignments, ledger);
+    const spec = new SpecDraft(prefix, task.title, why.length >= 60 ? why : `${why}. Requested in ${this.table.channel}; the squad debated scope before writing any code.`, summary, assignments, ledger);
     this.spec = spec;
     for (const a of this.agents) a.spec = spec;
     const skill = loadSkill("spec-writing");
@@ -700,12 +781,6 @@ export class Roundtable {
 
   private measureOwner(): string {
     return this.cfg.team.find((m) => /product/i.test(m.role))?.nick ?? this.cfg.team[0].nick;
-  }
-
-  private nextChangeNumber(): string {
-    const runs = join(ROOT, "runs");
-    const n = existsSync(runs) ? readdirSync(runs).filter((d) => existsSync(join(runs, d, "openspec"))).length : 0;
-    return String(n + 1).padStart(3, "0");
   }
 
   private runDir(task: Task, startedAt: Date): string {

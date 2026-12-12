@@ -1,5 +1,5 @@
-// Web IRC client for watching #roundtable and starting tasks from a browser.
-// The server holds one real IRC connection (irc-framework) and relays it to browsers over SSE.
+// Web IRC client for watching the roundtable tables and starting tasks from a browser.
+// The server holds one real IRC connection (irc-framework) that joins every table's channel, and relays it to browsers over SSE.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,82 +12,180 @@ import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, l
 const cfg = loadConfig();
 const HTTP_PORT = Number(process.env.CLIENT_PORT ?? 8080);
 const NICK = process.env.CLIENT_NICK ?? "presenter";
-const channel = cfg.irc.channel;
+/** The main table's channel; it always exists. */
+const MAIN_CHANNEL = cfg.irc.channel;
+const MAIN_TABLE = "roundtable";
 
+type BoardPhase = string;
+/** One open table, as the orchestrator's /stream lists it (see multi-table contract). */
+interface TableInfo {
+  name: string;
+  channel: string;
+  main: boolean;
+  squad: { name: string; label: string };
+  phase: BoardPhase;
+  task?: { title: string };
+}
+/** A channel member and its channel modes ("o" operator, "v" voice). */
+interface Member { nick: string; modes: string[] }
 type Event =
-  | { type: "msg"; ts: number; nick: string; text: string; kind: "privmsg" | "action" | "notice" }
-  | { type: "info"; ts: number; text: string }
-  | { type: "topic"; topic: string }
-  | { type: "users"; users: string[] }
+  | { type: "msg"; channel: string; ts: number; nick: string; text: string; kind: "privmsg" | "action" | "notice" }
+  | { type: "info"; channel: string; ts: number; text: string }
+  | { type: "topic"; channel: string; topic: string }
+  | { type: "users"; channel: string; users: Member[] }
   | { type: "status"; connected: boolean; nick: string; channel: string; server: string }
-  | { type: "state"; state: unknown };
+  | { type: "tables"; max: number; tables: TableInfo[] }
+  | { type: "state"; table: string; state: unknown }
+  | { type: "closed"; table: string };
 
-const STATE_URL = process.env.ROUNDTABLE_STATE_URL ?? "http://127.0.0.1:8091/state";
-let board: unknown = null;
+const BASE_URL = (process.env.ROUNDTABLE_STATE_URL ?? "http://127.0.0.1:8091/state").replace(/\/state$/, "");
+const STREAM_URL = `${BASE_URL}/stream`;
+const STATE_URL = `${BASE_URL}/state`;
 
-const history: Event[] = [];
+const HISTORY_CAP = 1000;
+/** Per channel: chat history, who's in it and its topic. Keys are lowercased channel names. */
+interface Chan { name: string; history: Event[]; users: Map<string, string[]>; topic: string }
+const chans = new Map<string, Chan>();
+const chan = (c: string): Chan | undefined => chans.get(c.toLowerCase());
 const clients = new Set<ServerResponse>();
-const users = new Set<string>();
-let topic = "";
 let connected = false;
+
+/** Board state per table name; null while the orchestrator is offline. */
+const boards = new Map<string, unknown>();
+let maxTables = Number(process.env.ROUNDTABLE_MAX_TABLES ?? 3) || 3;
+const squadLabel = (name: string): string => loadConfig().squads[name]?.label ?? name;
+/** The main table as known without the orchestrator's table list (offline, or an orchestrator without /stream). */
+function mainTableFrom(board: unknown): TableInfo {
+  const b = board as { squad?: { name?: string; label?: string }; phase?: string; task?: { title?: string } } | null;
+  const squad = b?.squad?.name ?? cfg.squad;
+  return {
+    name: MAIN_TABLE,
+    channel: MAIN_CHANNEL,
+    main: true,
+    squad: { name: squad, label: b?.squad?.label ?? squadLabel(squad) },
+    phase: b?.phase ?? "idle",
+    task: b?.task?.title ? { title: b.task.title } : undefined,
+  };
+}
+let tables: TableInfo[] = [mainTableFrom(null)];
 
 function send(res: ServerResponse, e: Event): void {
   res.write(`data: ${JSON.stringify(e)}\n\n`);
 }
-function broadcast(e: Event, keep = true): void {
-  if (keep) {
-    history.push(e);
-    if (history.length > 1000) history.shift();
-  }
+function broadcast(e: Event): void {
   for (const c of clients) send(c, e);
 }
-const status = (): Event => ({ type: "status", connected, nick: irc.user?.nick ?? NICK, channel, server: `${cfg.irc.host}:${cfg.irc.port}` });
-const pushUsers = () => broadcast({ type: "users", users: [...users].sort((a, b) => a.localeCompare(b)) }, false);
-const isChannel = (c: string) => c.toLowerCase() === channel.toLowerCase();
+/** Broadcasts a channel event and keeps it in that channel's history. */
+function record(e: Extract<Event, { type: "msg" | "info" }>): void {
+  const c = chan(e.channel);
+  if (!c) return;
+  c.history.push(e);
+  if (c.history.length > HISTORY_CAP) c.history.shift();
+  broadcast(e);
+}
+const status = (): Event => ({ type: "status", connected, nick: irc.user?.nick ?? NICK, channel: MAIN_CHANNEL, server: `${cfg.irc.host}:${cfg.irc.port}` });
+const usersEvent = (c: Chan): Event => ({ type: "users", channel: c.name, users: [...c.users].sort(([a], [b]) => a.localeCompare(b)).map(([nick, modes]) => ({ nick, modes })) });
+
+/** Joins every table's channel and leaves the ones whose table is gone. The main channel is always kept. */
+function syncChannels(): void {
+  const want = new Map(tables.map((t) => [t.channel.toLowerCase(), t.channel]));
+  want.set(MAIN_CHANNEL.toLowerCase(), MAIN_CHANNEL);
+  for (const [key, name] of want) {
+    if (chans.has(key)) continue;
+    chans.set(key, { name, history: [], users: new Map(), topic: "" });
+    if (connected) irc.join(name);
+  }
+  for (const [key, c] of chans) {
+    if (want.has(key)) continue;
+    chans.delete(key);
+    if (connected) irc.part(c.name);
+  }
+}
+function setTables(list: TableInfo[], max = maxTables): void {
+  if (!list.some((t) => t.main)) list = [mainTableFrom(boards.get(MAIN_TABLE) ?? null), ...list];
+  const changed = JSON.stringify([list, max]) !== JSON.stringify([tables, maxTables]);
+  const gone = tables.filter((t) => !list.some((n) => n.name === t.name)).map((t) => t.name);
+  tables = list;
+  maxTables = max;
+  syncChannels();
+  // Only drop boards of tables that were listed and are gone: a new table's state can arrive before the list names it.
+  for (const name of gone) boards.delete(name);
+  if (changed) broadcast({ type: "tables", max: maxTables, tables });
+}
+const tablesEvent = (): Event => ({ type: "tables", max: maxTables, tables });
+syncChannels();
 
 const irc = new IRC.Client();
 irc.on("registered", () => {
   connected = true;
-  irc.join(channel);
-  broadcast(status(), false);
+  for (const c of chans.values()) irc.join(c.name);
+  broadcast(status());
 });
 irc.on("socket close", () => {
   connected = false;
-  broadcast(status(), false);
+  broadcast(status());
 });
 irc.on("nick in use", () => irc.changeNick(`${NICK}_`));
 irc.on("message", (e: { nick: string; target: string; message: string; type: "privmsg" | "action" | "notice" }) => {
-  if (isChannel(e.target)) broadcast({ type: "msg", ts: Date.now(), nick: e.nick, text: e.message, kind: e.type });
+  const c = chan(e.target);
+  if (c) record({ type: "msg", channel: c.name, ts: Date.now(), nick: e.nick, text: e.message, kind: e.type });
 });
 irc.on("topic", (e: { channel: string; topic: string }) => {
-  if (!isChannel(e.channel)) return;
-  topic = e.topic;
-  broadcast({ type: "topic", topic }, false);
+  const c = chan(e.channel);
+  if (!c) return;
+  c.topic = e.topic;
+  broadcast({ type: "topic", channel: c.name, topic: c.topic });
 });
-irc.on("userlist", (e: { channel: string; users: { nick: string }[] }) => {
-  if (!isChannel(e.channel)) return;
-  users.clear();
-  for (const u of e.users) users.add(u.nick);
-  pushUsers();
+irc.on("userlist", (e: { channel: string; users: { nick: string; modes?: string[] }[] }) => {
+  const c = chan(e.channel);
+  if (!c) return;
+  c.users.clear();
+  for (const u of e.users) c.users.set(u.nick, [...(u.modes ?? [])]);
+  broadcast(usersEvent(c));
 });
 irc.on("join", (e: { nick: string; channel: string }) => {
-  if (!isChannel(e.channel)) return;
-  users.add(e.nick);
-  pushUsers();
-  if (e.nick !== irc.user.nick) broadcast({ type: "info", ts: Date.now(), text: `${e.nick} joined` });
+  const c = chan(e.channel);
+  if (!c) return;
+  c.users.set(e.nick, []);
+  broadcast(usersEvent(c));
+  if (e.nick !== irc.user.nick) record({ type: "info", channel: c.name, ts: Date.now(), text: `${e.nick} joined` });
 });
 for (const ev of ["part", "kick", "quit"]) {
   irc.on(ev, (e: { nick: string; kicked?: string; channel?: string }) => {
-    if (e.channel && !isChannel(e.channel)) return;
     const who = e.kicked ?? e.nick;
-    if (!users.delete(who)) return;
-    pushUsers();
-    broadcast({ type: "info", ts: Date.now(), text: `${who} left` });
+    // A quit has no channel: it leaves every channel the user was in.
+    const affected = e.channel ? [chan(e.channel)].filter((c): c is Chan => !!c) : [...chans.values()];
+    for (const c of affected) {
+      if (!c.users.delete(who)) continue;
+      broadcast(usersEvent(c));
+      record({ type: "info", channel: c.name, ts: Date.now(), text: `${who} left` });
+    }
   });
 }
 irc.on("nick", (e: { nick: string; new_nick: string }) => {
-  if (users.delete(e.nick)) users.add(e.new_nick);
-  pushUsers();
+  for (const c of chans.values()) {
+    const modes = c.users.get(e.nick);
+    if (!modes) continue;
+    c.users.delete(e.nick);
+    c.users.set(e.new_nick, modes);
+    broadcast(usersEvent(c));
+  }
+});
+/** Channel member modes (+o MediatorBot, +v the seated squad): kept per channel so the page can mark who is at the table. */
+irc.on("mode", (e: { target: string; modes: { mode: string; param?: string }[] }) => {
+  const c = chan(e.target);
+  if (!c) return;
+  let changed = false;
+  for (const m of e.modes) {
+    const letter = m.mode.slice(1);
+    if (!m.param || !["o", "v", "h", "a", "q"].includes(letter)) continue;
+    const cur = c.users.get(m.param);
+    if (!cur) continue;
+    const next = m.mode.startsWith("+") ? [...new Set([...cur, letter])] : cur.filter((x) => x !== letter);
+    c.users.set(m.param, next);
+    changed = true;
+  }
+  if (changed) broadcast(usersEvent(c));
 });
 irc.connect({
   host: cfg.irc.host,
@@ -102,36 +200,68 @@ irc.connect({
 
 const page = () => readFileSync(join(ROOT, "src", "client", "index.html"), "utf8");
 
-/** Follows the orchestrator's board-state stream and relays it; reconnects if the orchestrator restarts. */
+/** Reads an SSE response and hands each `data:` payload to onData. */
+async function readSse(res: Response, onData: (data: string) => void): Promise<void> {
+  if (!res.body) return;
+  const decoder = new TextDecoder();
+  let buf = "";
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk as Uint8Array, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      const data = block
+        .split("\n")
+        .filter((l) => l.startsWith("data: "))
+        .map((l) => l.slice(6))
+        .join("\n");
+      if (data) onData(data);
+    }
+  }
+}
+
+function onStreamEvent(e: { type?: string; table?: string; state?: unknown; tables?: TableInfo[]; max?: number }): void {
+  if (e.type === "tables" && Array.isArray(e.tables)) setTables(e.tables, Number(e.max) || maxTables);
+  else if (e.type === "state" && typeof e.table === "string") {
+    boards.set(e.table, e.state ?? null);
+    broadcast({ type: "state", table: e.table, state: e.state ?? null });
+  } else if (e.type === "closed" && typeof e.table === "string") {
+    boards.delete(e.table);
+    broadcast({ type: "closed", table: e.table });
+    if (e.table !== MAIN_TABLE) setTables(tables.filter((t) => t.name !== e.table));
+  }
+}
+
+/**
+ * Follows the orchestrator's multi-table stream and relays it; reconnects if the orchestrator restarts.
+ * An orchestrator without /stream (404) only has the main table: follow its /state and list that one table.
+ */
 async function followBoard(): Promise<never> {
   for (;;) {
     try {
-      const res = await fetch(STATE_URL);
-      if (!res.ok || !res.body) throw new Error(String(res.status));
-      const decoder = new TextDecoder();
-      let buf = "";
-      for await (const chunk of res.body) {
-        buf += decoder.decode(chunk as Uint8Array, { stream: true });
-        let i: number;
-        while ((i = buf.indexOf("\n\n")) >= 0) {
-          const block = buf.slice(0, i);
-          buf = buf.slice(i + 2);
-          const data = block
-            .split("\n")
-            .filter((l) => l.startsWith("data: "))
-            .map((l) => l.slice(6))
-            .join("\n");
-          if (!data) continue;
-          board = JSON.parse(data);
-          broadcast({ type: "state", state: board }, false);
-        }
+      let res = await fetch(STREAM_URL);
+      if (res.status === 404) {
+        res = await fetch(STATE_URL);
+        if (!res.ok || !res.body) throw new Error(String(res.status));
+        await readSse(res, (data) => {
+          const board = JSON.parse(data);
+          boards.set(MAIN_TABLE, board);
+          setTables([mainTableFrom(board)]);
+          broadcast({ type: "state", table: MAIN_TABLE, state: board });
+        });
+      } else {
+        if (!res.ok || !res.body) throw new Error(String(res.status));
+        await readSse(res, (data) => onStreamEvent(JSON.parse(data)));
       }
     } catch {
       // orchestrator not running yet
     }
-    if (board !== null) {
-      board = null;
-      broadcast({ type: "state", state: null }, false);
+    // Offline: the board goes blank. The table list stays until the orchestrator says otherwise.
+    for (const [name, board] of boards) {
+      if (board === null) continue;
+      boards.set(name, null);
+      broadcast({ type: "state", table: name, state: null });
     }
     await new Promise((r) => setTimeout(r, 2000));
   }
@@ -140,8 +270,24 @@ void followBoard();
 
 /* ---------- Squads and agents (see src/squads.ts) ---------- */
 const inspections = new Map<string, PluginInspection>();
-/** The seated squad, from the orchestrator's board stream (unknown while the orchestrator is offline). */
-const activeSquad = (): string | undefined => (board as { squad?: { name?: string } } | null)?.squad?.name;
+/** Squads seated at any open table, from the table list and each table's board (unknown while the orchestrator is offline). */
+function seatedSquads(): string[] {
+  const names = new Set<string>();
+  for (const t of tables) if (t.squad?.name) names.add(t.squad.name);
+  for (const b of boards.values()) {
+    const n = (b as { squad?: { name?: string } } | null)?.squad?.name;
+    if (n) names.add(n);
+  }
+  return [...names];
+}
+/** The main table's squad: what the marketplace list calls "active". */
+const mainSquad = (): string | undefined => (boards.get(MAIN_TABLE) as { squad?: { name?: string } } | null | undefined)?.squad?.name ?? tables.find((t) => t.main)?.squad?.name;
+/** Tables where a squad sits, for error messages. */
+const seatedAt = (squad: string): string => tables.filter((t) => t.squad?.name === squad).map((t) => t.channel).join(", ") || "a table";
+/** Why a marketplace can't be removed, checking the squad seated at every table. */
+function blockerFor(entry: Parameters<typeof removalBlocker>[0]): string | undefined {
+  return removalBlocker(entry, seatedSquads());
+}
 function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -173,9 +319,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
     if (req.method === "GET" && path === "/api/marketplace") {
       const ms = await listMarketplaces();
       const squads = loadConfig().squads;
-      const active = activeSquad();
       return json(200, {
-        active,
+        active: mainSquad(),
+        seated: seatedSquads(),
         marketplaces: ms.map((m) => ({
           name: m.name,
           from: m.from.kind === "github" ? m.from.repo : "local",
@@ -186,7 +332,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
           version: m.catalog.metadata?.version,
           fetchedAt: m.fetchedAt,
           pinned: isPinned(m),
-          blocker: removalBlocker(m, active),
+          blocker: blockerFor(m),
           plugins: m.catalog.plugins.map((p) => {
             const id = `${p.name}@${m.name}`;
             const sq = squads[id];
@@ -230,7 +376,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
         return json(200, { name: m.name, plugins: m.catalog.plugins.length });
       }
       if (op === "remove") {
-        const blocker = removalBlocker((await listMarketplaces()).find((x) => x.name === name), activeSquad());
+        const blocker = blockerFor((await listMarketplaces()).find((x) => x.name === name));
         if (blocker) return json(409, { error: blocker });
         return json(200, removeMarketplace(name));
       }
@@ -244,7 +390,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
         return json(200, { name: r.name, team: r.squad.team.map((t) => t.nick), skills: r.squad.skills?.length ?? 0, warnings: r.warnings, skipped: r.skipped });
       }
       if (op === "uninstall") {
-        if (activeSquad() === id) return json(409, { error: "this squad is seated; switch squads first" });
+        if (seatedSquads().includes(id)) return json(409, { error: `this squad is seated at ${seatedAt(id)}; switch squads there first` });
         return json(200, { removed: uninstallSquad(id) });
       }
     }
@@ -257,7 +403,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
           description: sq.description,
           local: sq.source.local,
           team: sq.team.map((t) => ({ nick: t.nick, role: t.role, veto: !!t.veto, duty: t.duty, short: t.short, color: t.color, isNew: !!t.profile })),
-          seated: activeSquad() === name,
+          seated: seatedSquads().includes(name),
           prState: states && sq.source.local.contribution ? await contributionState(name).catch(() => undefined) : undefined,
         })),
       );
@@ -271,10 +417,24 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
       if (op === "plan") return json(200, await planContribution(name, marketplace));
       if (op === "contribute") return json(200, await contributeSquad(name, marketplace));
       if (op === "delete") {
-        if (activeSquad() === name) return json(409, { error: "this squad is at the table; seat another squad first" });
+        if (seatedSquads().includes(name)) return json(409, { error: `this squad is at ${seatedAt(name)}; seat another squad there first` });
         deleteLocalSquad(name);
         return json(200, { deleted: name });
       }
+    }
+    if (req.method === "POST" && path === "/api/say") {
+      const b = await readJson(req);
+      const text = String(b.text ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 400);
+      const c = chan(b.channel ? String(b.channel) : MAIN_CHANNEL);
+      if (!c) return json(400, { error: `unknown channel ${String(b.channel)}` });
+      if (!text) return json(400, { error: "empty message" });
+      if (!connected) return json(400, { error: "not connected to IRC" });
+      const action = text.match(/^\/me\s+(.+)/i);
+      if (action) irc.action(c.name, action[1]);
+      else irc.say(c.name, text);
+      // IRC servers don't echo your own messages back, so add it locally.
+      record({ type: "msg", channel: c.name, ts: Date.now(), nick: irc.user.nick, text: action ? action[1] : text, kind: action ? "action" : "privmsg" });
+      return json(200, { ok: true, channel: c.name });
     }
     if (req.method === "POST" && path === "/api/agents") return json(201, createAgent((await readJson(req)) as unknown as AgentSpec));
     if (req.method === "POST" && path === "/api/squads") {
@@ -307,10 +467,13 @@ createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/events") {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     send(res, status());
-    if (topic) send(res, { type: "topic", topic });
-    send(res, { type: "users", users: [...users].sort() });
-    send(res, { type: "state", state: board });
-    for (const e of history) send(res, e);
+    send(res, tablesEvent());
+    for (const c of chans.values()) {
+      if (c.topic) send(res, { type: "topic", channel: c.name, topic: c.topic });
+      send(res, usersEvent(c));
+      for (const e of c.history) send(res, e);
+    }
+    for (const t of tables) send(res, { type: "state", table: t.name, state: boards.get(t.name) ?? null });
     clients.add(res);
     const ping = setInterval(() => res.write(": ping\n\n"), 25000);
     req.on("close", () => {
@@ -319,28 +482,7 @@ createServer((req, res) => {
     });
     return;
   }
-  if (req.method === "POST" && url.pathname === "/send") {
-    let body = "";
-    req.on("data", (c) => (body += c));
-    req.on("end", () => {
-      let text = "";
-      try {
-        text = String(JSON.parse(body).text ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 400);
-      } catch {}
-      if (!text || !connected) {
-        res.writeHead(400).end(connected ? "empty message" : "not connected to IRC");
-        return;
-      }
-      const action = text.match(/^\/me\s+(.+)/i);
-      if (action) irc.action(channel, action[1]);
-      else irc.say(channel, text);
-      // IRC servers don't echo your own messages back, so add it locally.
-      broadcast({ type: "msg", ts: Date.now(), nick: irc.user.nick, text: action ? action[1] : text, kind: action ? "action" : "privmsg" });
-      res.writeHead(204).end();
-    });
-    return;
-  }
   res.writeHead(404).end();
 }).listen(HTTP_PORT, "127.0.0.1", () => {
-  console.log(`[client] web client on http://127.0.0.1:${HTTP_PORT} (IRC ${cfg.irc.host}:${cfg.irc.port} ${channel} as ${NICK})`);
+  console.log(`[client] web client on http://127.0.0.1:${HTTP_PORT} (IRC ${cfg.irc.host}:${cfg.irc.port} ${MAIN_CHANNEL} and every table's channel, as ${NICK})`);
 });

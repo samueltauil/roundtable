@@ -2,7 +2,7 @@ import { CopilotClient, defineTool, approveAll } from "@microsoft/copilot-sdk";
 import type { Config } from "./config.ts";
 import { ROOT, loadAgent, loadConfig, loadSkill } from "./config.ts";
 import { clamp, systemPrompt } from "./agent.ts";
-import type { IrcBot } from "./irc/bot.ts";
+import type { ChannelBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
 import { agentName, createAgent, listAgents, saveSquad, squadName, type AgentSpec, type SquadMemberSpec } from "./squads.ts";
 import { LOCAL_DIR } from "./local-squads.ts";
@@ -38,7 +38,7 @@ type Duty = "edge-cases" | "readiness" | "none";
 export async function designSquad(
   client: CopilotClient,
   cfg: Config,
-  bot: IrcBot,
+  bot: ChannelBot,
   request: string,
   requestedBy: string,
   onUpdate: (d: SquadDesign) => void,

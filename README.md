@@ -239,7 +239,7 @@ npm run client    # terminal 3: web client at http://127.0.0.1:8080
 
 ### Web client
 
-Open http://127.0.0.1:8080 to watch the debate and start tasks without installing an IRC client. The chat shows bigger text with no join/leave noise, in a readable column on the right; the board takes the rest of the screen and shows where each idea stands. Drag the edge between them to resize the chat (double-click it to reset), or use **Chat only** in the header to hide the board, for example when presenting. Marketplace groups on the start screen and in the Squads panel collapse, and the app remembers which ones you closed. The server keeps one IRC connection (nick `presenter`) for the chat and follows the orchestrator's board state stream for the board.
+Open http://127.0.0.1:8080 to watch the debate and start tasks without installing an IRC client. The chat shows bigger text with no join/leave noise, in a readable column on the right; the board takes the rest of the screen and shows where each idea stands. Drag the edge between them to resize the chat (double-click it to reset), or use **Chat only** in the header to hide the board, for example when presenting. Marketplace groups on the start screen and in the Squads panel collapse, and the app remembers which ones you closed. The server keeps one IRC connection (nick `presenter`) that joins every table's channel for the chat, and follows the orchestrator's board state stream for the boards.
 
 How to read the board:
 
@@ -249,30 +249,51 @@ How to read the board:
 - **Click any idea, including dropped ones, to see the whole argument**: every point for and against (with round, proposer and veto marked), **Points taken** (each change of mind and the teammate's argument that most likely caused it), and each vote with its reason.
 - **The plan**: once the mediator decides, a summary and one row per owner with their first step.
 - **Spec view**: when the spec phase starts, the board switches to **Spec** (the debate stays under **How we decided**). At the top is the gate: the readiness reviewer's recommendation and the **Ready to build** / **Not ready** buttons. Below it: validation checks, one card per requirement (the `MUST` rule plus its GIVEN/WHEN/THEN scenarios, with edge cases marked), open questions, non-goals, and the Gherkin feature.
-- **Start screen**: the task box, the squad cards (pick who's at the table: a pick only takes effect when you start the debate, so a wrong click can be undone, and a marketplace squad is installed only then) and a **Build squad** box that asks Copilot for a new squad. While Copilot builds a squad, the board shows each member as it is added.
+- **Start screen**: the task box, the squad cards and a **Build squad** box that asks Copilot for a new squad. Picking a card shows a one-line seat line with **Undo**; nothing is installed or seated until you click **Start debate**. While Copilot builds a squad, the board shows each member as it is added.
+- **Tables**: the pills in the header switch between [tables](#multiple-tables), each with a phase dot, its squad and an unread count. **+ Table** opens one (a name and a squad; disabled at the cap), and non-main tables have a close button that asks first. The board, chat, members, start and stop buttons and the gate all follow the selected table, and `?table=<name>` in the URL keeps a browser tab on one table.
+- **Members**: MediatorBot is marked as operator, the seated squad as "at the table", and everyone else is dimmed as "watching".
 
 On the chat side, each message is tagged with its action (proposes, for, against, veto, changed mind, vote, requirement, scenario, edge case, question). Item and requirement ids are clickable and jump to their card, and the decision is highlighted. Use **New task** to start from an idea or a GitHub issue, or type into the message box to heckle the squad (`/me` works). **Stop debate and vote** and **Post decision to issue** send `!stop` and `!publish`. Reloading the page replays the last 1,000 chat lines and the current board.
 
-The chat works with any running IRC server. The board needs the orchestrator (`npm start`) to be running, because it reads the state stream at `http://127.0.0.1:8091/state`.
+The chat works with any running IRC server. The board needs the orchestrator (`npm start`) to be running, because it reads the state stream at `http://127.0.0.1:8091/stream` (`tables`, `state` and `closed` events for every table; `/state` still streams the main table alone). Messages typed in the client go to `POST /api/say` with `{ text, channel }`, so they land at the selected table.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `CLIENT_PORT` | `8080` | HTTP port of the web client (listens on 127.0.0.1 only) |
 | `CLIENT_NICK` | `presenter` | Nick the client uses in the channel |
 | `STATE_PORT` | `8091` | Port the orchestrator serves board state on (127.0.0.1 only) |
-| `ROUNDTABLE_STATE_URL` | `http://127.0.0.1:8091/state` | Where the web client reads board state |
+| `ROUNDTABLE_STATE_URL` | `http://127.0.0.1:8091/state` | Where the web client reads board state (it uses `/stream` next to it) |
 
 The client follows the same `IRC_*` settings as the bots, so it works against an external server too.
 
+### Multiple tables
+
+A table is an IRC channel with its own task, squad, ledger, board and spec, so several debates can run at once. The main table, `roundtable` on `#roundtable`, always exists and can't be closed; others live in `#rt-<name>` (lowercase letters, digits and dashes, up to 24 characters). From any table's channel:
+
+```text
+!table new billing lean-trio@roundtable-squads   open #rt-billing with lean-trio seated (default squad if omitted)
+!table list                                       the open tables, their squads and phases
+!table close billing                              end the debate there and close the table
+```
+
+Every other command applies to the table of the channel you type it in, so `!task`, `!squad`, `!stop` and `!ready` need no table argument. `!marketplace` is global, and `!squad new` designs a squad at one table at a time. At most `ROUNDTABLE_MAX_TABLES` tables (default 3, including the main one) are open, because every seat is a live Copilot session.
+
+The same squad can sit at several tables. Each bot nick keeps one IRC connection and joins several channels, but every table has its own Copilot sessions, so PMBot at `#rt-billing` doesn't hear PMBot's debate at `#roundtable`. Spec change numbers are shared across tables, and lessons from two tables ending together are all kept.
+
+Channel modes show who's who in any IRC client. Every agent sets bot mode `+B`. MediatorBot is channel operator, sets `+nt` (only it changes the topic) and registers the channel with ChanServ on the local Ergo server, with an account password generated into `.roundtable/mediator.secret` (git-ignored). Seated squad members get voice (`+v`), so voiced nicks are at the table and the rest are watching. People stay unvoiced but can always talk; the channel is never moderated (`+m`).
+
 ### Any IRC client
 
-You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge): server `127.0.0.1`, port `6667`, channel `#roundtable`. The bots split long messages into several lines: each line that continues ends with ` …`, and the next one starts with `… `. The web client joins them back together. Then:
+You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge): server `127.0.0.1`, port `6667`, channel `#roundtable` (other tables are `#rt-<name>`). The bots split long messages into several lines: each line that continues ends with ` …`, and the next one starts with `… `. The web client joins them back together. Then:
 
 | Command | What it does |
 |---|---|
 | `!task <idea>` | Debate a free-text task |
 | `!issue owner/repo#123` | Debate a real GitHub issue (title, body, labels, recent comments) |
 | `!status` | Show the ledger |
+| `!table new <name> [squad]` | Open another table in `#rt-<name>`, with the default squad or the one you name |
+| `!table list` | List open tables, their squads and phases |
+| `!table close <name>` | End the debate at that table and close it (not the main table) |
 | `!squad [name]` | List installed squads, or switch the squad for the next task (a marketplace plugin name installs it first) |
 | `!squad owner/repo [a,b]` | Load a repository's own Copilot agents as the squad |
 | `!squad plugin@marketplace` | Install a squad packaged as an Agent Plugin (its agents and shared skills) and seat it |
@@ -318,6 +339,7 @@ Use a server and channel you control. Six bots posting quickly can trip flood li
 | `ROUNDTABLE_SQUAD` | `squad` in the config (`product-squad@roundtable-squads`) | Squad to start with, for example `lean-trio@roundtable-squads` (installed on first use) |
 | `ROUNDTABLE_REFLECT` | `1` | Set `0` to skip the reflection turns between debate rounds |
 | `ROUNDTABLE_LEARN` | `1` | Set `0` to skip the retro and stop loading or keeping lessons |
+| `ROUNDTABLE_MAX_TABLES` | `3` | Most tables open at once, including the main one |
 
 ## Tests
 

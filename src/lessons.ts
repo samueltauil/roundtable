@@ -2,7 +2,7 @@
 // or what it checks. A person overruling a gate recommendation also becomes a lesson. Lessons are loaded
 // into the agent's prompt in later debates. They live beside the run cache, never inside the .agent.md
 // profile, so a person can read, forget or promote them.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, type MemberConfig } from "./config.ts";
 import { similarity } from "./ledger.ts";
@@ -43,9 +43,25 @@ export class LessonBook {
     }
   }
 
+  /** Writes to a temp file and renames it into place, so a reader never sees half a file. */
   private save(m: Pick<MemberConfig, "agent" | "profile">, lessons: Lesson[]): void {
     mkdirSync(this.dir, { recursive: true });
-    writeFileSync(this.path(m), `${JSON.stringify(lessons, null, 2)}\n`);
+    const p = this.path(m);
+    const tmp = `${p}.${process.pid}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify(lessons, null, 2)}\n`);
+    renameSync(tmp, p);
+  }
+
+  /**
+   * Read-modify-write of one agent's lesson file. The file is re-read right before the change and the
+   * whole step is synchronous, so it can't interleave with another table's write in this process: two
+   * tables ending together queue up instead of overwriting each other's lessons.
+   */
+  private update<T>(m: Pick<MemberConfig, "agent" | "profile">, change: (lessons: Lesson[]) => T): T {
+    const lessons = this.load(m);
+    const out = change(lessons);
+    this.save(m, lessons);
+    return out;
   }
 
   /**
@@ -53,36 +69,32 @@ export class LessonBook {
    * When full, the least-confirmed, oldest lesson makes room; gate lessons from people go last.
    */
   add(m: Pick<MemberConfig, "agent" | "profile">, lesson: Omit<Lesson, "at" | "seen">): { lesson: Lesson; merged: boolean } {
-    const lessons = this.load(m);
-    const at = new Date().toISOString();
-    const dup = lessons.find((l) => similarity(l.text, lesson.text) >= DUPLICATE);
-    if (dup) {
-      Object.assign(dup, { text: lesson.text, task: lesson.task, at, seen: dup.seen + 1, source: dup.source === "gate" ? "gate" : lesson.source });
-      this.save(m, lessons);
-      return { lesson: dup, merged: true };
-    }
-    const added: Lesson = { ...lesson, at, seen: 1 };
-    lessons.push(added);
-    while (lessons.length > MAX_LESSONS) {
-      const weight = (l: Lesson) => l.seen + (l.source === "gate" ? 2 : 0);
-      const drop = lessons.slice(0, -1).reduce((a, b) => (weight(b) < weight(a) ? b : a));
-      lessons.splice(lessons.indexOf(drop), 1);
-    }
-    this.save(m, lessons);
-    return { lesson: added, merged: false };
+    return this.update(m, (lessons) => {
+      const at = new Date().toISOString();
+      const dup = lessons.find((l) => similarity(l.text, lesson.text) >= DUPLICATE);
+      if (dup) {
+        Object.assign(dup, { text: lesson.text, task: lesson.task, at, seen: dup.seen + 1, source: dup.source === "gate" ? "gate" : lesson.source });
+        return { lesson: dup, merged: true };
+      }
+      const added: Lesson = { ...lesson, at, seen: 1 };
+      lessons.push(added);
+      while (lessons.length > MAX_LESSONS) {
+        const weight = (l: Lesson) => l.seen + (l.source === "gate" ? 2 : 0);
+        const drop = lessons.slice(0, -1).reduce((a, b) => (weight(b) < weight(a) ? b : a));
+        lessons.splice(lessons.indexOf(drop), 1);
+      }
+      return { lesson: added, merged: false };
+    });
   }
 
   /** Forgets one lesson (1-based) or all of them. Returns how many were removed. */
   forget(m: Pick<MemberConfig, "agent" | "profile">, n?: number): number {
-    const lessons = this.load(m);
-    if (n === undefined) {
-      this.save(m, []);
-      return lessons.length;
-    }
-    if (n < 1 || n > lessons.length) return 0;
-    lessons.splice(n - 1, 1);
-    this.save(m, lessons);
-    return 1;
+    return this.update(m, (lessons) => {
+      if (n === undefined) return lessons.splice(0).length;
+      if (n < 1 || n > lessons.length) return 0;
+      lessons.splice(n - 1, 1);
+      return 1;
+    });
   }
 
   /** The prompt section an agent starts with. Empty when it has nothing learned yet. */
