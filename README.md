@@ -70,9 +70,19 @@ who blocks anything collecting child data, a backend engineer, and a skeptical f
 Any message that asks to create, build or assemble a team or squad works, as does `!team <description>` or the **Build team** box on the start screen. MediatorBot opens a Copilot session with the [`team-design`](.github/skills/team-design/SKILL.md) skill and:
 
 1. **Reuses** existing agents where a role already exists. Behavior you asked for (like "fights for simplicity") becomes that member's **brief** for this squad only; the shared profile doesn't change.
-2. **Creates** new agents for missing roles. Each one is written to `.github/agents/<name>.agent.md`, with the same sections as the built-in personas (goal, personality, priorities, how they argue, veto, failure mode, opening move). They work anywhere Copilot custom agents work.
+2. **Creates** new agents for missing roles, as ordinary `.agent.md` Copilot custom agents with the same sections as the built-in personas (goal, personality, priorities, how they argue, veto, failure mode, opening move). Later teams can reuse them.
 3. Decides **vetoes** (at most two) and **duties**: who adds edge cases and who recommends Ready to build in the spec phase.
 4. **Saves** the squad and switches to it. The new bots join the channel, and the next `!task` follows the same flow: debate, vote, decision, spec, human gate.
+
+### Keep or share a team Copilot designed
+
+A designed team is saved only on your machine, as a team plugin in `.roundtable/local/<team>/` (git-ignored) with the same layout as a marketplace team: `plugin.json`, `roundtable.json` and an `agents/` folder holding every persona it seats. It's tagged **local only** on its card, and the **Local teams** tab of the Plugins panel shows what was asked for, by whom, and which personas were written for it. From there you can:
+
+- **Install it in Copilot CLI**: copy `copilot plugin install ./.roundtable/local/<team>` and its agents are available outside Roundtable.
+- **Propose it to a marketplace**: Roundtable previews the pull request (target repo, branch, files), then opens it with your GitHub CLI sign-in. It adds `plugins/<team>/` and the matching `marketplace.json` entry, so the roundtable-squads checks pass, and it uses a fork when you can't push to the marketplace. The tag then links to the pull request and shows whether it's open, merged or closed. Proposing again updates the same pull request, and once it's merged you can seat the marketplace version and delete the local copy.
+- **Delete it**, which removes its folder and the personas written for it.
+
+Proposing is only offered in the web client, never as a channel command, because it acts with the GitHub identity of the machine running Roundtable.
 
 ### Bring a repository's own team
 

@@ -23,9 +23,9 @@ const DUPLICATE = 0.5;
 export class LessonBook {
   constructor(readonly dir = join(ROOT, ".roundtable", "lessons")) {}
 
-  /** Built-in agents are keyed by name; repo agents by their cached profile path, so teams don't share notes. */
+  /** Built-in and locally designed agents are keyed by name; repo agents by their cached profile path, so teams don't share notes. */
   static key(m: Pick<MemberConfig, "agent" | "profile">): string {
-    const k = m.profile ? m.profile.replace(/^\.roundtable\/repos\//, "").replace(/\.agent\.md$/, "") : m.agent;
+    const k = m.profile && !m.profile.startsWith(".roundtable/local/") ? m.profile.replace(/^\.roundtable\/repos\//, "").replace(/\.agent\.md$/, "") : m.agent;
     return k.replace(/[^A-Za-z0-9_.-]+/g, "__");
   }
 

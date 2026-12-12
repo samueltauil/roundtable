@@ -296,6 +296,9 @@ export class Roundtable {
     this.announce(
       `${fmt.bold(`Squad "${design.label}" is ready`)}: ${design.description ?? ""} ${this.ledgerMajorityText()}${vetoes.length ? ` Vetoes: ${vetoes.join(", ")}.` : ""} Give it a task with ${fmt.bold("!task <idea>")}.`,
     );
+    this.announce(
+      fmt.grey(`It's saved on this machine only, as a team plugin in .roundtable/local/${design.squad}. To keep it, install it in Copilot CLI from that folder or propose it to a marketplace from Plugins > Local teams in the web client.`),
+    );
     return design;
   }
 

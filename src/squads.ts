@@ -1,9 +1,10 @@
-// Teams come from marketplaces; agents are ordinary .github/agents/*.agent.md profiles, so a persona
-// created here (by a person or by Copilot) also works in Copilot CLI and the plugin.
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+// Teams come from marketplaces; agents are ordinary *.agent.md profiles, so a persona created here (by a
+// person or by Copilot) also works in Copilot CLI. The built-in personas live in .github/agents; personas
+// Copilot writes for a new team live in that team's local plugin folder (see local-teams.ts).
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { ROOT, loadConfig, readMarkdown, type MemberConfig } from "./config.ts";
-import { registerSquad } from "./repo-squad.ts";
+import { localAgentsDirs, saveLocalTeam } from "./local-teams.ts";
 
 export const AGENTS_DIR = join(ROOT, ".github", "agents");
 const PALETTE = ["#f778ba", "#58a6ff", "#d2a8ff", "#ffa657", "#7ee787", "#ff7b72", "#79c0ff", "#e3b341", "#56d4dd", "#db61a2"];
@@ -16,6 +17,8 @@ export interface AgentInfo {
   short?: string;
   color?: string;
   veto: boolean;
+  /** ROOT-relative profile, for personas outside .github/agents (written for a local team). */
+  profile?: string;
 }
 
 /** What it takes to write a persona. Mirrors the sections of the built-in .agent.md files. */
@@ -54,26 +57,32 @@ export function listAgents(): AgentInfo[] {
   const known = new Map<string, MemberConfig>();
   for (const s of Object.values(cfg.squads)) for (const m of s.team) if (!m.profile) known.set(m.agent, m);
   for (const m of cfg.personas) known.set(m.agent, m);
-  return readdirSync(AGENTS_DIR)
-    .filter((f) => f.endsWith(".agent.md"))
-    .map((f) => f.replace(/\.agent\.md$/, ""))
-    .filter((name) => name !== cfg.mediator.agent)
-    .map((agent) => {
-      const doc = readMarkdown(join(AGENTS_DIR, `${agent}.agent.md`));
+  // Built-in personas first; personas written for local teams can be reused by later teams.
+  const files = new Map<string, string>();
+  for (const dir of [AGENTS_DIR, ...localAgentsDirs()])
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".agent.md"))) {
+      const agent = f.replace(/\.agent\.md$/, "");
+      if (!files.has(agent)) files.set(agent, join(dir, f));
+    }
+  return [...files]
+    .filter(([name]) => name !== cfg.mediator.agent)
+    .map(([agent, file]) => {
+      const doc = readMarkdown(file);
       const m = known.get(agent);
       const nick = m?.nick ?? doc.body.match(/You are \*\*(\w+)\*\*/)?.[1] ?? agent;
       const role = m?.role ?? doc.body.match(/You are \*\*\w+\*\*, the ([^.\n]+)/)?.[1] ?? "teammate";
       const veto = m?.veto ?? /^## Veto/m.test(doc.body);
-      return { agent, nick, role, description: String(doc.meta.description ?? ""), short: m?.short, color: m?.color, veto };
+      const local = !file.startsWith(AGENTS_DIR);
+      return { agent, nick, role, description: String(doc.meta.description ?? ""), short: m?.short, color: m?.color, veto, ...(local ? { profile: relative(ROOT, file).replace(/\\/g, "/") } : {}) };
     });
 }
 
-/** Writes a new persona in the same shape as the built-in ones. Never overwrites an existing profile. */
-export function createAgent(spec: AgentSpec): AgentInfo {
+/** Writes a new persona in the same shape as the built-in ones, in `dir`. Never overwrites an existing profile. */
+export function createAgent(spec: AgentSpec, dir = AGENTS_DIR): AgentInfo {
   const nick = line(spec.nick, 16);
   if (!/^[A-Z][A-Za-z0-9]{1,15}$/.test(nick)) throw new Error(`"${nick}" is not a valid nick: start with a capital letter, letters and digits only, for example DataBot.`);
   const agent = agentName(nick);
-  if (existsSync(join(AGENTS_DIR, `${agent}.agent.md`)) || listAgents().some((a) => a.nick.toLowerCase() === nick.toLowerCase()))
+  if (existsSync(join(dir, `${agent}.agent.md`)) || listAgents().some((a) => a.agent === agent || a.nick.toLowerCase() === nick.toLowerCase()))
     throw new Error(`${nick} already exists; reuse it instead.`);
   const role = line(spec.role, 60).toLowerCase();
   const goal = line(spec.goal, 240);
@@ -111,16 +120,18 @@ export function createAgent(spec: AgentSpec): AgentInfo {
     line(spec.opening, 300) || "Find the item that matters most to your specialty and take a clear position on it, with a concrete reason.",
     "",
   ].join("\n");
-  writeFileSync(join(AGENTS_DIR, `${agent}.agent.md`), doc);
-  return { agent, nick, role, description: `${nick}, the ${role}`, veto: spec.veto === true };
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${agent}.agent.md`), doc);
+  const profile = dir === AGENTS_DIR ? undefined : relative(ROOT, join(dir, `${agent}.agent.md`)).replace(/\\/g, "/");
+  return { agent, nick, role, description: `${nick}, the ${role}`, veto: spec.veto === true, ...(profile ? { profile } : {}) };
 }
 
 export function squadName(label: string): string {
   return line(label, 40).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-/** Saves (creates or replaces) a designed team next to the installed ones and returns its name. */
-export function saveSquad(name: string, label: string, description: string | undefined, team: SquadMemberSpec[]): string {
+/** Saves (creates or replaces) a designed team as a local team plugin and returns its name. */
+export function saveSquad(name: string, label: string, description: string | undefined, team: SquadMemberSpec[], meta: { request?: string; requestedBy?: string } = {}): string {
   name = squadName(name);
   if (!name) throw new Error("the squad needs a name");
   if (team.length < 2 || team.length > 7) throw new Error("a squad needs 2 to 7 members");
@@ -147,8 +158,9 @@ export function saveSquad(name: string, label: string, description: string | und
       ...(t.brief ? { brief: line(t.brief, 300) } : {}),
       short: a.short ?? a.nick.replace(/Bot$/, "").slice(0, 3).toUpperCase(),
       color: a.color ?? freeColor(),
+      ...(a.profile ? { profile: a.profile } : {}),
     };
   });
-  registerSquad(name, { label: line(label, 40) || name, ...(description ? { description: line(description, 240) } : {}), team: members });
+  saveLocalTeam(name, { label: line(label, 40) || name, ...(description ? { description: line(description, 240) } : {}), team: members }, { ...meta, createdAt: new Date().toISOString() });
   return name;
 }

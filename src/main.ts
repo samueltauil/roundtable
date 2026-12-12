@@ -7,6 +7,7 @@ import { loadRepoSquad, registerSquad } from "./repo-squad.ts";
 import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace } from "./marketplace.ts";
 import { commentOnIssue, issueTask, textTask, type Task } from "./task.ts";
 import { serveState } from "./state-server.ts";
+import { adoptLegacyTeams } from "./local-teams.ts";
 
 const { values } = parseArgs({
   options: {
@@ -25,6 +26,8 @@ const strip = (s: string) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d
  * the built-in persona library so the demo still runs.
  */
 async function defaultSquad(): Promise<string> {
+  const adopted = adoptLegacyTeams();
+  if (adopted.length) console.log(`[roundtable] kept ${adopted.join(", ")} as local team plugins in .roundtable/local`);
   if (loadConfig().team.length) return cfg.squad;
   if (cfg.squad.includes("@")) {
     try {

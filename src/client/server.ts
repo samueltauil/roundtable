@@ -6,6 +6,7 @@ import { join } from "node:path";
 import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
+import { contributeTeam, contributionState, contributionTargets, deleteLocalTeam, localTeams, planContribution } from "../local-teams.ts";
 import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
 
 const cfg = loadConfig();
@@ -245,6 +246,34 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
       if (op === "uninstall") {
         if (activeSquad() === id) return json(409, { error: "this team is seated; switch teams first" });
         return json(200, { removed: uninstallSquad(id) });
+      }
+    }
+    if (req.method === "GET" && path === "/api/local-teams") {
+      const states = query.get("states") === "1";
+      const teams = await Promise.all(
+        localTeams().map(async ([name, sq]) => ({
+          name,
+          label: sq.label,
+          description: sq.description,
+          local: sq.source.local,
+          team: sq.team.map((t) => ({ nick: t.nick, role: t.role, veto: !!t.veto, duty: t.duty, short: t.short, color: t.color, isNew: !!t.profile })),
+          seated: activeSquad() === name,
+          prState: states && sq.source.local.contribution ? await contributionState(name).catch(() => undefined) : undefined,
+        })),
+      );
+      return json(200, { teams, targets: await contributionTargets() });
+    }
+    if (req.method === "POST" && path.startsWith("/api/local-teams/")) {
+      const b = await readJson(req);
+      const name = String(b.name ?? "");
+      const marketplace = b.marketplace ? String(b.marketplace) : undefined;
+      const op = path.slice("/api/local-teams/".length);
+      if (op === "plan") return json(200, await planContribution(name, marketplace));
+      if (op === "contribute") return json(200, await contributeTeam(name, marketplace));
+      if (op === "delete") {
+        if (activeSquad() === name) return json(409, { error: "this team is at the table; seat another team first" });
+        deleteLocalTeam(name);
+        return json(200, { deleted: name });
       }
     }
     if (req.method === "POST" && path === "/api/agents") return json(201, createAgent((await readJson(req)) as unknown as AgentSpec));

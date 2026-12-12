@@ -21,12 +21,24 @@ export interface MemberConfig {
   profile?: string;
 }
 
+/** Set on a team Copilot designed here: it lives only on this machine until it's shared. */
+export interface LocalTeamSource {
+  /** ROOT-relative folder holding the team as a plugin (plugin.json, roundtable.json, agents/). */
+  dir: string;
+  createdAt: string;
+  /** What was asked for, and by whom. */
+  request?: string;
+  requestedBy?: string;
+  /** The pull request that proposed it to a marketplace. */
+  contribution?: { repo: string; url: string; number: number; branch: string; at: string };
+}
+
 /** A named team. Pick one per task with !squad, ROUNDTABLE_SQUAD or the web client. */
 export interface SquadConfig {
   label: string;
   description?: string;
   /** Set when the squad came from another repository's custom agents, or from a marketplace plugin. */
-  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string; catalogVersion?: string };
+  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string; catalogVersion?: string; local?: LocalTeamSource };
   /** Skills the whole team shares (ROOT-relative SKILL.md paths), e.g. the skills packaged with a plugin. */
   skills?: string[];
   team: MemberConfig[];

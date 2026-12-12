@@ -433,6 +433,25 @@
   .pill .x { background: none; border: 0; color: inherit; padding: 0; display: inline-flex; cursor: pointer; }
   .spin { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .mk.seated { border-color: rgba(255,181,71,.45); }
+  .mk-note.ok { color: #8ee69b; }
+  a.pill { text-decoration: none; } a.pill:hover { filter: brightness(1.2); }
+  .lt-team { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .lt-m { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .lt-m .av { width: 22px; height: 22px; font-size: 9px; }
+  .lt-m .ic { width: 13px; height: 13px; color: var(--red); }
+  .lt-ask { font-size: 12.5px; color: var(--dim); font-style: italic; }
+  .lt-where { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .lt-where .mono { color: var(--muted); background: var(--chip); border-radius: 6px; padding: 1px 7px; }
+  .lt-plan { display: grid; gap: 8px; background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; color: var(--muted); }
+  .lt-plan b { color: var(--text); }
+  .lt-plan ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+  .lt-plan summary { cursor: pointer; font-size: 12.5px; }
+  .lt-target { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .lt-target select { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
+  .mtag.local { background: var(--orange-bg); color: #f3c47a; }
+  .mtag .ic { width: 11px; height: 11px; vertical-align: -1px; }
+  .keep { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--orange-bg); color: #f3c47a; font-size: 13px; }
 
   @media (max-width: 1280px) { .layout { grid-template-columns: minmax(340px, 1fr) minmax(400px, 50%); } .sides { grid-template-columns: 1fr; } }
   @media (max-width: 980px) { .item-head { grid-template-columns: auto 1fr auto; } .item-head .seats { display: none; } .gate { grid-template-columns: 1fr; } .scen { grid-template-columns: 1fr; } .scen .gwt { grid-column: 1; } }
@@ -502,6 +521,9 @@ const ICON = {
   book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  pin: '<path d="M4 19.5h16"/><rect x="5" y="5" width="14" height="10.5" rx="1.5"/>',
+  pr: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M18 15.8V10a3 3 0 0 0-3-3h-4"/><path d="M13 4.5L10.5 7 13 9.5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
 };
 const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 const BADGE = { support: "✓", object: "✕", block: "⛔", conceded: "↺", none: "" };
@@ -769,7 +791,14 @@ function marketCards() {
 }
 
 /* ---------- Plugins drawer ---------- */
-const pm = { open: false, tab: "plugins", market: null, q: "", filter: "all", expanded: new Set(), busy: {}, errs: {}, insp: {}, msg: null, confirm: null };
+const pm = { open: false, tab: "plugins", market: null, q: "", filter: "all", expanded: new Set(), busy: {}, errs: {}, insp: {}, msg: null, confirm: null, local: null, plan: null, target: {} };
+async function loadLocal(states = false) {
+  try { pm.local = await (await fetch(`/api/local-teams${states ? "?states=1" : ""}`)).json(); } catch { pm.local = pm.local ?? { teams: [], targets: [] }; }
+  renderPlugins();
+}
+const localCount = () => Object.values(catalog?.squads ?? {}).filter((s) => s.source?.local).length;
+const prPill = (c, st) => !c ? `<span class="pill warn" title="Saved only in .roundtable on this machine">${ic("pin")} local only</span>`
+  : `<a class="pill ${st === "merged" ? "ok" : st === "closed" ? "none" : "skill"}" href="${esc(c.url)}" target="_blank" rel="noopener" title="Proposed to ${esc(c.repo)}">${ic("pr")} PR #${c.number}${st ? ` ${st}` : ""}</a>`;
 const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
 const running = () => !!state && ["team", "opening", "debate", "vote", "decision", "spec"].includes(state.phase);
 async function post(path, body) {
@@ -781,7 +810,7 @@ async function post(path, body) {
 function openPlugins(tab) {
   if (typeof tab === "string") pm.tab = tab;
   pm.open = true; $("plugins").hidden = false; $("scrim").hidden = false;
-  renderPlugins(); loadMarket().then(inspectAll);
+  renderPlugins(); loadMarket().then(inspectAll); loadLocal(pm.tab === "local");
   setTimeout(() => $(pm.tab === "markets" ? "pm-input" : "pm-q")?.focus(), 50);
 }
 function closePlugins() { pm.open = false; $("plugins").hidden = true; $("scrim").hidden = true; pm.confirm = null; }
@@ -802,7 +831,7 @@ async function inspectAll() {
   if (allPlugins().some((p) => !pm.insp[p.id])) inspectAll();
 }
 async function pmAct(act, id) {
-  const label = { install: "Installing", update: "Updating", uninstall: "Removing", seat: "Seating", refresh: "Refreshing", "refresh-all": "Refreshing", remove: "Removing" }[act];
+  const label = { install: "Installing", update: "Updating", uninstall: "Removing", seat: "Seating", refresh: "Refreshing", "refresh-all": "Refreshing", remove: "Removing", contribute: "Opening pull request", "delete-local": "Deleting", adopt: "Seating" }[act];
   pm.busy[id] = label; delete pm.errs[id]; renderPlugins();
   try {
     if (act === "install" || act === "update") { const r = await post("/api/plugins/install", { id }); pm.msg = { kind: "ok", text: `${act === "update" ? "Updated" : "Installed"} ${r.name}: ${r.team.join(", ")}${r.skills ? `, sharing ${r.skills} skill${r.skills === 1 ? "" : "s"}` : ""}.` }; }
@@ -829,9 +858,21 @@ async function pmAct(act, id) {
       const bad = results.filter((r) => r.error);
       pm.msg = { kind: bad.length ? "err" : "ok", text: bad.length ? `Refreshed ${results.length - bad.length} of ${results.length}. ${bad.map((r) => `${r.name}: ${r.error}`).join("; ")}` : `Refreshed ${plural(results.length, "marketplace")}.` };
     }
+    else if (act === "contribute") {
+      const r = await post("/api/local-teams/contribute", { name: id, marketplace: pm.target[id] ?? pm.plan?.plan?.marketplace });
+      pm.plan = null;
+      pm.msg = { kind: "ok", text: `${r.updated ? "Updated" : "Opened"} pull request #${r.number}: ${r.url}` };
+      window.open(r.url, "_blank", "noopener");
+    }
+    else if (act === "delete-local") { await post("/api/local-teams/delete", { name: id }); pm.confirm = null; pm.msg = { kind: "ok", text: `Deleted the local team ${id}.` }; }
+    else if (act === "adopt") {
+      await post("/api/marketplace/refresh", { name: id.split("@")[1] });
+      await say(`!squad ${id}`); chosenSquad = id;
+      pm.msg = { kind: "ok", text: `Seating ${id} from the marketplace. You can delete the local copy once it's at the table.` };
+    }
     else if (act === "remove") { const r = await post("/api/marketplace/remove", { name: id }); pm.confirm = null; if (pm.market === id) pm.market = null; pm.msg = { kind: "ok", text: `Removed ${id}.${r.uninstalled?.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}` }; }
     delete pm.busy[id];
-    await Promise.all([loadMarket(), loadCatalog()]);
+    await Promise.all([loadMarket(), loadCatalog(), pm.tab === "local" ? loadLocal(act === "contribute") : null]);
     inspectAll();
   } catch (e) {
     delete pm.busy[id];
@@ -894,16 +935,56 @@ function marketRow(m) {
     ${confirming ? `<div class="mk-confirm"><div><b>Remove ${esc(m.name)}?</b> ${installed.length ? `This also uninstalls ${plural(installed.length, "team")} installed from it: ${installed.map((p) => esc(p.name)).join(", ")}.` : "No teams are installed from it."} You can add it again later.</div><div class="mk-acts"><button class="btn mini danger solid" data-pm="remove" data-id="${esc(m.name)}">${ic("trash")} Remove</button><button class="btn mini ghost" data-pm="cancel" data-id="">Cancel</button></div></div>` : ""}
   </div>`;
 }
+function localRow(t) {
+  const c = t.local.contribution, busy = pm.busy[t.name], confirming = pm.confirm === `local:${t.name}`;
+  const plan = pm.plan?.name === t.name ? pm.plan : null;
+  const targets = pm.local?.targets ?? [];
+  const market = c ? targets.find((x) => x.repo === c.repo) : null;
+  const dir = t.local.dir, cli = `copilot plugin install ./${dir}`;
+  const b = (act, text, cls = "", dis = false, tip = "") => `<button class="btn mini ${cls}" data-pm="${act}" data-id="${esc(t.name)}" ${dis || busy ? "disabled" : ""} ${tip ? `title="${esc(tip)}"` : ""}>${text}</button>`;
+  const acts = busy ? `<span class="pill none"><span class="spin"></span>${esc(busy)}…</span>`
+    : [t.seated ? "" : b("seat", `${ic("table")} Seat team`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this team for the next task"),
+       b("plan", `${ic("pr")} ${c && t.prState !== "closed" ? "Update PR" : "Propose to a marketplace"}`, t.seated ? "primary" : "", !targets.length, targets.length ? "Open a pull request that adds this team to a marketplace" : "Add a GitHub marketplace first"),
+       b("confirm-local", `${ic("trash")}`, "ghost", t.seated, t.seated ? "Seat another team first" : "Delete this team")].join("");
+  const members = t.team.map((m) => `<span class="lt-m" title="${esc(m.role)}${m.isNew ? " · written for this team" : ""}">${av(m.nick)}${esc(m.nick)}${m.veto ? ` ${ic("veto")}` : ""}${m.isNew ? `<span class="mtag new">new</span>` : ""}</span>`).join("");
+  let panel = "";
+  if (plan) {
+    const p = plan.plan;
+    const pick = targets.length > 1 ? `<label class="lt-target">Marketplace <select data-pm-target="${esc(t.name)}">${targets.map((x) => `<option value="${esc(x.name)}" ${(pm.target[t.name] ?? p?.marketplace) === x.name ? "selected" : ""}>${esc(x.name)} (${esc(x.repo)})</option>`).join("")}</select></label>` : "";
+    panel = `<div class="lt-plan">${pick}
+      ${plan.error ? `<div class="pl-err">${esc(plan.error)}</div>` : !p ? `<div class="thinking">Checking the plugin and ${esc(pm.target[t.name] ?? "the marketplace")}</div>` : `
+        <div>${p.existing ? `Updates <a href="${esc(p.existing.url)}" target="_blank" rel="noopener">PR #${p.existing.number}</a>` : "Opens a pull request"} on <b>${esc(p.repo)}</b> (into <span class="mono">${esc(p.base)}</span>) from the branch <span class="mono">${esc(p.branch)}</span>${p.fork ? ` on your fork <b>${esc(p.head)}</b>, since you can't push to it` : ""}. It's done as you, with the GitHub CLI.</div>
+        <details><summary>${p.files.length} files</summary><ul class="mono">${p.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></details>
+        <div class="mk-acts"><button class="btn mini primary" data-pm="contribute" data-id="${esc(t.name)}">${ic("pr")} ${p.existing ? "Update pull request" : "Open pull request"}</button><button class="btn mini ghost" data-pm="cancel-plan" data-id="">Cancel</button></div>`}
+      ${plan.error ? `<div class="mk-acts"><button class="btn mini ghost" data-pm="cancel-plan" data-id="">Close</button></div>` : ""}
+    </div>`;
+  }
+  return `<div class="mk ${t.seated ? "seated" : ""} ${confirming ? "confirming" : ""}">
+    <div class="mk-top"><div class="mk-id"><span class="nm">${ic("spark")} ${esc(t.label)}</span>${prPill(c, t.prState)}${t.seated ? `<span class="pill seat">${ic("table")} at the table</span>` : ""}</div><div class="mk-acts">${acts}</div></div>
+    ${t.description ? `<p class="mp-desc">${esc(t.description)}</p>` : ""}
+    <div class="lt-team">${members}</div>
+    ${t.local.request ? `<div class="lt-ask">“${esc(t.local.request)}”${t.local.requestedBy ? ` · asked by ${esc(t.local.requestedBy)}` : ""} · ${ago(t.local.createdAt)}</div>` : `<div class="lt-ask">Saved ${ago(t.local.createdAt)}</div>`}
+    <div class="lt-where"><span class="mono" title="A Copilot plugin: plugin.json, roundtable.json and agents/">${esc(dir)}</span><button class="pl-more" data-pm="copy" data-id="${esc(cli)}" title="Copy: ${esc(cli)}">${ic("copy")} Copilot CLI install command</button></div>
+    ${t.prState === "merged" && market ? `<div class="mk-note ok">${ic("check")} Merged into ${esc(market.name)}. <button class="pl-more" data-pm="adopt" data-id="${esc(`${t.name}@${market.name}`)}">Seat the marketplace version</button>, then delete this local copy.</div>` : ""}
+    ${pm.errs[t.name] ? `<div class="pl-err">${esc(pm.errs[t.name])}</div>` : ""}
+    ${panel}
+    ${confirming ? `<div class="mk-confirm"><div><b>Delete ${esc(t.label)}?</b> Its folder and ${t.team.filter((m) => m.isNew).length ? "the personas written for it" : "seating plan"} are removed from this machine${c ? `; the pull request stays open on GitHub` : " and it isn't saved anywhere else"}.</div><div class="mk-acts"><button class="btn mini danger solid" data-pm="delete-local" data-id="${esc(t.name)}">${ic("trash")} Delete</button><button class="btn mini ghost" data-pm="cancel" data-id="">Cancel</button></div></div>` : ""}
+  </div>`;
+}
 function renderPlugins() {
   if (!pm.open) return;
   const active = state?.squad?.name;
-  for (const [id, b] of Object.entries(pm.busy)) if (b === "Seating" && active === id) { delete pm.busy[id]; pm.msg = { kind: "ok", text: `${id} is at the table.` }; loadMarket(); }
+  for (const [id, b] of Object.entries(pm.busy)) if (b === "Seating" && active === id) { delete pm.busy[id]; pm.msg = { kind: "ok", text: `${id} is at the table.` }; loadMarket(); if (pm.tab === "local") loadLocal(); }
   const ms = market?.marketplaces ?? [];
   const nPlugins = ms.reduce((n, m) => n + m.plugins.length, 0);
   const tab = (v, t, n) => `<button role="tab" aria-selected="${pm.tab === v}" data-pm="tab" data-id="${v}" class="${pm.tab === v ? "on" : ""}">${t}<span class="n">${n}</span></button>`;
   const msg = pm.msg ? `<div class="pm-msg ${pm.msg.kind}">${esc(pm.msg.text)}</div>` : "";
   let tools, body;
-  if (pm.tab === "markets") {
+  if (pm.tab === "local") {
+    const teams = pm.local?.teams;
+    tools = `${msg}<p class="hint" style="margin:0">Teams Copilot designed here are saved only on this machine, as a team plugin in <span class="mono">.roundtable/local</span>. Install one in Copilot CLI, propose it to a marketplace so others can seat it, or delete it.</p>`;
+    body = !teams ? `<div class="thinking">Reading local teams</div>` : teams.map(localRow).join("") || `<div class="empty">No local teams. Ask Copilot for one on the start screen, or in the channel: <span class="mono">create a team with a data engineer and a privacy lawyer</span>.</div>`;
+  } else if (pm.tab === "markets") {
     const anyBusy = Object.keys(pm.busy).length > 0;
     tools = `<form id="pm-add"><input id="pm-input" placeholder="owner/repo, owner/repo#ref or a local folder" aria-label="Add a marketplace"><button class="btn primary" type="submit" ${pm.busy.__add ? "disabled" : ""}>${ic("store")} ${pm.busy.__add ? "Adding…" : "Add marketplace"}</button></form>${msg}
       <div class="row"><span class="hint">${plural(ms.length, "marketplace")} · ${plural(nPlugins, "plugin")}</span><button class="btn mini" style="margin-left:auto" data-pm="refresh-all" data-id="__all" ${anyBusy || !ms.length ? "disabled" : ""}>${ic("rethink")} ${pm.busy.__all ? "Refreshing all…" : "Refresh all"}</button></div>`;
@@ -927,12 +1008,19 @@ function renderPlugins() {
   }
   $("plugins").innerHTML = `
     <div class="dr-head"><div><h2>${ic("plugin")} Plugins and marketplaces</h2><p>Each plugin is a team: its custom agents take the seats, and its skills are shared by every member.</p></div><button class="btn ghost" data-pm="close" data-id="" aria-label="Close">${ic("x")}</button></div>
-    <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("plugins", "Teams and plugins", nPlugins)}${tab("markets", "Marketplaces", ms.length)}</div>${tools}</div>
+    <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("plugins", "Teams and plugins", nPlugins)}${tab("local", "Local teams", pm.local?.teams.length ?? localCount())}${tab("markets", "Marketplaces", ms.length)}</div>${tools}</div>
     <div class="dr-body">${body}</div>`;
   const qi = $("pm-q");
   if (qi && pm.qFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 $("plugins").addEventListener("input", (ev) => { if (ev.target.id === "pm-q") { pm.q = ev.target.value; pm.qFocus = true; renderPlugins(); pm.qFocus = false; } });
+$("plugins").addEventListener("change", (ev) => { const n = ev.target.dataset?.pmTarget; if (n) { pm.target[n] = ev.target.value; planFor(n); } });
+async function planFor(name) {
+  pm.plan = { name }; pm.confirm = null; delete pm.errs[name]; renderPlugins();
+  try { const p = await post("/api/local-teams/plan", { name, marketplace: pm.target[name] }); if (pm.plan?.name === name) pm.plan = { name, plan: p }; }
+  catch (e) { if (pm.plan?.name === name) pm.plan = { name, error: e.message }; }
+  renderPlugins();
+}
 $("plugins").addEventListener("click", (ev) => {
   const t = ev.target.closest("[data-pm]");
   if (!t) return;
@@ -941,7 +1029,11 @@ $("plugins").addEventListener("click", (ev) => {
   if (act === "close") closePlugins();
   else if (act === "toggle") { pm.expanded.has(id) ? pm.expanded.delete(id) : pm.expanded.add(id); renderPlugins(); }
   else if (act === "filter") { pm.filter = id; renderPlugins(); }
-  else if (act === "tab") { pm.tab = id; pm.confirm = null; pm.msg = null; renderPlugins(); }
+  else if (act === "tab") { pm.tab = id; pm.confirm = null; pm.msg = null; if (id === "local") loadLocal(true); renderPlugins(); }
+  else if (act === "confirm-local") { pm.confirm = `local:${id}`; renderPlugins(); }
+  else if (act === "cancel-plan") { pm.plan = null; renderPlugins(); }
+  else if (act === "plan") planFor(id);
+  else if (act === "copy") { navigator.clipboard?.writeText(id).then(() => { pm.msg = { kind: "ok", text: `Copied: ${id}` }; renderPlugins(); }, () => { pm.msg = { kind: "ok", text: id }; renderPlugins(); }); }
   else if (act === "browse") { pm.market = id || null; pm.tab = "plugins"; pm.msg = null; renderPlugins(); }
   else if (act === "manage") { pm.tab = "markets"; pm.msg = null; renderPlugins(); }
   else if (act === "confirm") { pm.confirm = id; renderPlugins(); }
@@ -967,7 +1059,7 @@ function squadCards(s) {
   if (!installed.length) return `<div class="thinking">Installing the default team from the marketplace</div>`;
   return `<div class="squads">${installed.map(([name, sq]) => {
     const n = sq.team.length;
-    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source?.plugin ? `<span class="mtag new">${ic("plugin")} ${esc(sq.source.plugin)}</span> ` : sq.source?.repo ? `<span class="mtag new">${ic("repo")} ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
+    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source?.local ? `<span class="mtag ${sq.source.local.contribution ? "new" : "local"}" title="${sq.source.local.contribution ? `Proposed to ${esc(sq.source.local.contribution.repo)}` : "Saved only on this machine. Manage it in Plugins > Local teams."}">${sq.source.local.contribution ? `${ic("pr")} PR #${sq.source.local.contribution.number}` : `${ic("pin")} local only`}</span> ` : sq.source?.plugin ? `<span class="mtag new">${ic("plugin")} ${esc(sq.source.plugin)}</span> ` : sq.source?.repo ? `<span class="mtag new">${ic("repo")} ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
   }).join("")}</div>
   <form class="team-ask" id="repo-ask"><input id="repo-input" placeholder="owner/repo: seat a repository's own .github/agents" aria-label="Load a squad from a repository"><button class="btn" type="submit">${ic("repo")} Load repo team</button></form>`;
 }
@@ -985,6 +1077,7 @@ function teamCard(t, designing) {
     ${t.members.map(memberRow).join("")}
     ${designing ? `<div class="thinking">${t.members.length ? "Adding the next member" : "Choosing roles and writing personas"}</div>` : ""}
     ${t.error ? `<p class="bad" style="color:#ff9b94">${esc(t.error)}</p>` : ""}
+    ${!designing && !t.error && t.squad ? `<div class="keep"><span>${ic("pin")} Saved on this machine only, as a team plugin in <span class="mono">.roundtable/local/${esc(t.squad)}</span>.</span><button class="btn mini" data-pm-open="local">Keep or share it</button></div>` : ""}
   </div>`;
 }
 
@@ -1186,7 +1279,7 @@ document.addEventListener("click", (ev) => {
     openItems.has(id) ? openItems.delete(id) : openItems.add(id);
     renderBoard();
   } else if (t.dataset.squad) { chosenSquad = t.dataset.squad; renderBoard(); }
-  else if (t.dataset.pmOpen) openPlugins(t.dataset.pmOpen === "markets" ? "markets" : "plugins");
+  else if (t.dataset.pmOpen) openPlugins(["markets", "local"].includes(t.dataset.pmOpen) ? t.dataset.pmOpen : "plugins");
   else if (t.dataset.plugin) {
     const id = t.dataset.plugin;
     chosenSquad = id;

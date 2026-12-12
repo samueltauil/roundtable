@@ -5,6 +5,8 @@ import { clamp, systemPrompt } from "./agent.ts";
 import type { IrcBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
 import { agentName, createAgent, listAgents, saveSquad, squadName, type AgentSpec, type SquadMemberSpec } from "./squads.ts";
+import { LOCAL_DIR } from "./local-teams.ts";
+import { join } from "node:path";
 
 export interface DesignedMember {
   nick: string;
@@ -175,14 +177,14 @@ export async function designTeam(
   }
   design.label ??= `Team for ${request.slice(0, 24)}`;
   try {
+    let name = squadName(design.label) || "custom";
+    if (name in loadConfig().squads) name = `${name}-${Date.now().toString(36).slice(-4)}`;
     for (const m of design.members) {
       const p = pending.get(m.nick)!;
       p.member.duty = m.duty;
-      if (p.spec) createAgent(p.spec);
+      if (p.spec) createAgent(p.spec, join(LOCAL_DIR, name, "agents"));
     }
-    let name = squadName(design.label) || "custom";
-    if (name in loadConfig().squads) name = `${name}-${Date.now().toString(36).slice(-4)}`;
-    design.squad = saveSquad(name, design.label, design.description, design.members.map((m) => pending.get(m.nick)!.member));
+    design.squad = saveSquad(name, design.label, design.description, design.members.map((m) => pending.get(m.nick)!.member), { request, requestedBy });
   } catch (err) {
     design.error = (err as Error).message;
   }
