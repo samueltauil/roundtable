@@ -1,4 +1,4 @@
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { BoardPhase, BoardState, Roundtable } from "./roundtable.ts";
 import type { TableEntry, Tables } from "./tables.ts";
 
@@ -25,7 +25,7 @@ export function tableInfo(e: TableEntry<Roundtable>, s: BoardState = e.table.sta
  * Streams structured board state (Server-Sent Events) so UIs don't have to parse IRC text.
  * GET /stream carries every table (tables, state and closed events); GET /state is the main table only.
  */
-export function serveState(tables: Tables<Roundtable>, port: number): void {
+export function serveState(tables: Tables<Roundtable>, port: number): Server {
   const legacy = new Set<ServerResponse>();
   const stream = new Set<ServerResponse>();
   const latest = new Map<string, BoardState>();
@@ -73,6 +73,11 @@ export function serveState(tables: Tables<Roundtable>, port: number): void {
   tables.onOpen((e) => {
     watch(e);
     announceTables();
+    // An idle new table may not change for a while: send its first board now, after the table list.
+    setTimeout(() => {
+      const state = latest.get(e.name);
+      if (state && tables.get(e.name)?.table === e.table) send(stream, { type: "state", table: e.name, state } satisfies StreamEvent);
+    }, 120);
   });
   tables.onClose((e) => {
     clearTimeout(pending.get(e.name));
@@ -83,7 +88,7 @@ export function serveState(tables: Tables<Roundtable>, port: number): void {
     announceTables();
   });
 
-  createServer((req, res) => {
+  return createServer((req, res) => {
     const path = (req.url ?? "").split("?")[0];
     if (path !== "/state" && path !== "/stream") return void res.writeHead(404).end();
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });

@@ -52,7 +52,7 @@ Reloading the page replays the last 1,000 chat lines and the current board.
 
 ## Tables
 
-The pills in the header switch between [tables](tables.md). Each pill shows a phase dot, the squad and an unread count. **+ Table** opens a table (a name and a squad; disabled at the cap), and tables other than the main one have a close button that asks first. The board, chat, members, start and stop buttons and the gate all follow the selected table. Add `?table=<name>` to the URL to keep a browser tab on one table.
+The pills in the header switch between [tables](tables.md). Each pill shows a phase dot, the squad and an unread count. **+ Table** asks for a name and which squad sits there; nothing is preselected, and the list is reloaded from your marketplaces each time it opens, with installed squads first (disabled at the cap). Tables other than the main one have a close button that asks first. The board, chat, members, start and stop buttons and the gate all follow the selected table. Add `?table=<name>` to the URL to keep a browser tab on one table.
 
 ![Two tables in the header: Lean trio debating at #rt-mobile](images/tables.png)
 
