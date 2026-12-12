@@ -25,7 +25,9 @@ const run = promisify(execFile);
 
 export const NAMESPACE = "io.github.samueltauil.roundtable";
 export const SCHEMAS = ["https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"];
-const MARKETPLACE_FILES = [".github/plugin/marketplace.json", ".claude-plugin/marketplace.json"];
+export const MARKETPLACE_FILES = [".github/plugin/marketplace.json", ".claude-plugin/marketplace.json"];
+/** Where a plugin's manifest may live, in the order Copilot CLI looks for it. */
+export const MANIFEST_FILES = [".plugin/plugin.json", "plugin.json", ".github/plugin/plugin.json", ".claude-plugin/plugin.json"];
 const MANIFEST_FIELDS = ["$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"];
 const REGISTRY = join(ROOT, ".roundtable", "marketplaces.json");
 
@@ -370,8 +372,9 @@ type ScannedSkill = { name: string; description: string; text: string };
 
 /** Reads a plugin's manifest, its Copilot agents (the members) and its skills (shared by the team). Writes nothing. */
 async function scanPlugin(reader: Reader, id: string): Promise<{ manifest: PluginManifest; agents: ScannedAgent[]; skills: ScannedSkill[] }> {
-  const raw = await reader.read("plugin.json");
-  if (!raw) throw new Error(`${reader.label}: no plugin.json at the plugin root`);
+  let raw: string | undefined;
+  for (const f of MANIFEST_FILES) if ((raw = await reader.read(f))) break;
+  if (!raw) throw new Error(`${reader.label}: no plugin.json (looked in ${MANIFEST_FILES.join(", ")})`);
   const manifest = readManifest(raw, id);
   // A Copilot CLI plugin keeps its seating plan in roundtable.json, so plugin.json stays valid for every client.
   const planRaw = manifest.squad ? undefined : await reader.read("roundtable.json");

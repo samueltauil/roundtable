@@ -5,10 +5,10 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, posix, relative, resolve } from "node:path";
 import { ROOT, loadConfig, type LocalTeamSource, type MemberConfig, type SquadConfig } from "./config.ts";
 import { registerSquad, unregisterSquad } from "./repo-squad.ts";
-import { isPinned, listMarketplaces, localReader, readSquadPlugin, type MarketplaceEntry } from "./marketplace.ts";
+import { MANIFEST_FILES, MARKETPLACE_FILES, isPinned, listMarketplaces, localReader, parseSource, readSquadPlugin, safePath, type MarketplaceEntry } from "./marketplace.ts";
 
 export const LOCAL_DIR = join(ROOT, ".roundtable", "local");
 const BUILT_IN = join(ROOT, ".github", "agents");
@@ -100,12 +100,24 @@ export function deleteLocalTeam(name: string): void {
   unregisterSquad(name);
 }
 
-/* ---------- Proposing a local team to a marketplace ---------- */
+/* ---------- Proposing a local team to a marketplace ----------
+ * Works for any GitHub marketplace, not just ones you own: it follows the target's own layout (catalog file,
+ * plugin folder, source style, manifest location, ordering, indentation) read from its catalog and an existing
+ * plugin, pushes a branch to the repo when you can, or to your fork of it when you can't (or when rules block
+ * the branch), and fills in the repo's pull request template.
+ */
 
-function ghApi<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-  return new Promise((resolveP, reject) => {
+/** A GitHub REST call through the GitHub CLI. Injected in tests. */
+export type GitHubApi = <T = any>(method: string, path: string, body?: unknown) => Promise<T>;
+
+export const ghApi: GitHubApi = <T,>(method: string, path: string, body?: unknown) =>
+  new Promise<T>((resolveP, reject) => {
     const child = execFile("gh", ["api", "-X", method, path, ...(body ? ["--input", "-"] : [])], { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) return reject(new Error((stderr || err.message).trim().split("\n")[0]));
+      if (err) {
+        const msg = (stderr || err.message).trim().split("\n")[0];
+        const org = path.match(/^repos\/([^/]+)\//)?.[1];
+        return reject(new Error(/SAML/i.test(msg) ? `${org ?? "this organization"} requires SAML single sign-on: authorize your GitHub CLI token for it (gh auth refresh, or Configure SSO on the token at github.com/settings/tokens), then try again` : msg));
+      }
       try {
         resolveP((stdout.trim() ? JSON.parse(stdout) : {}) as T);
       } catch {
@@ -114,15 +126,83 @@ function ghApi<T = any>(method: string, path: string, body?: unknown): Promise<T
     });
     if (body) child.stdin!.end(JSON.stringify(body));
   });
+
+const enc = encodeURIComponent;
+const contents = (repo: string, path: string, ref: string) => `repos/${repo}/contents/${path.split("/").map(enc).join("/")}?ref=${enc(ref)}`;
+const exists = (api: GitHubApi, path: string) => api("GET", path).then(() => true, () => false);
+async function readText(api: GitHubApi, repo: string, path: string, ref: string): Promise<string | undefined> {
+  try {
+    const f = await api<{ content?: string }>("GET", contents(repo, path, ref));
+    return typeof f.content === "string" ? Buffer.from(f.content, "base64").toString("utf8") : undefined;
+  } catch {
+    return undefined;
+  }
 }
-const exists = (path: string) => ghApi("GET", path).then(() => true, () => false);
 
 /** GitHub marketplaces a team can be proposed to, the default (pinned) ones first. */
-export async function contributionTargets(): Promise<{ name: string; repo: string; pinned: boolean }[]> {
+export async function contributionTargets(): Promise<{ name: string; repo: string; ref?: string; pinned: boolean }[]> {
   return (await listMarketplaces())
-    .filter((m): m is MarketplaceEntry & { from: { kind: "github"; repo: string } } => m.from.kind === "github")
-    .map((m) => ({ name: m.name, repo: m.from.repo, pinned: isPinned(m) }))
+    .filter((m): m is MarketplaceEntry & { from: { kind: "github"; repo: string; ref?: string } } => m.from.kind === "github")
+    .map((m) => ({ name: m.name, repo: m.from.repo, ...(m.from.ref ? { ref: m.from.ref } : {}), pinned: isPinned(m) }))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+}
+
+/** How a marketplace lays out its plugins, inferred from its catalog. */
+export interface CatalogLayout {
+  /** Folder that holds the plugins, for example "plugins" ("" for the repo root). */
+  pluginsDir: string;
+  /** How entries write `source`: "./plugins/x", "plugins/x", or just "x" under metadata.pluginRoot. */
+  sourceStyle: "dot" | "plain" | "name";
+  /** How entries are ordered: by plugin folder (like the template's generator), by name, or as written. */
+  order: "source" | "name" | "append";
+  indent: string;
+  finalNewline: boolean;
+  names: string[];
+  /** One existing local plugin folder, to see where its manifest lives. */
+  sibling?: string;
+}
+
+const tryPath = (s: string) => {
+  try {
+    return safePath(s);
+  } catch {
+    return undefined;
+  }
+};
+const isSorted = (keys: string[]) => keys.every((k, i) => i === 0 || keys[i - 1] <= k);
+
+export function catalogLayout(raw: string): CatalogLayout {
+  const cat = JSON.parse(raw.replace(/^\uFEFF/, "")) as { plugins?: { name?: string; source?: unknown }[]; metadata?: { pluginRoot?: string } };
+  const plugins = Array.isArray(cat.plugins) ? cat.plugins : [];
+  const root = typeof cat.metadata?.pluginRoot === "string" ? tryPath(cat.metadata.pluginRoot) ?? "" : "";
+  const sources = plugins.map((p) => p.source).filter((s): s is string => typeof s === "string");
+  const bare = sources.filter((s) => !s.includes("/"));
+  const resolved = sources.map((s) => (!s.includes("/") && root ? posix.join(root, s) : tryPath(s))).filter((s): s is string => !!s);
+  const dirs = new Map<string, number>();
+  for (const r of resolved) dirs.set(posix.dirname(r), (dirs.get(posix.dirname(r)) ?? 0) + 1);
+  const top = [...dirs].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const pluginsDir = top === undefined ? root || "plugins" : top === "." ? "" : top;
+  const sourceStyle = root && bare.length * 2 > sources.length ? "name" : sources.length && sources.filter((s) => s.startsWith("./")).length * 2 < sources.length ? "plain" : "dot";
+  const keys = plugins.map((p) => (typeof p.source === "string" ? posix.basename(tryPath(p.source) ?? p.source) : `\uffff${p.name}`));
+  const names = plugins.map((p) => String(p.name ?? ""));
+  const order = plugins.length < 2 || isSorted(keys) ? "source" : isSorted(names) ? "name" : "append";
+  const indent = raw.match(/\n([ \t]+)"/)?.[1] ?? "  ";
+  return { pluginsDir, sourceStyle, order, indent, finalNewline: /\n$/.test(raw), names, sibling: resolved.find((r) => posix.dirname(r) === (pluginsDir || ".")) };
+}
+
+/** The catalog with `slug`'s entry added (or replaced), written in the marketplace's own style. */
+export function addTeamToCatalog(raw: string, layout: CatalogLayout, slug: string, manifest: Record<string, unknown>): string {
+  const cat = JSON.parse(raw.replace(/^\uFEFF/, "")) as { plugins: Record<string, unknown>[] };
+  const path = layout.pluginsDir ? `${layout.pluginsDir}/${slug}` : slug;
+  const source = layout.sourceStyle === "name" ? slug : layout.sourceStyle === "plain" ? path : `./${path}`;
+  const name = String(manifest.name ?? slug);
+  const entry: Record<string, unknown> = { name, source };
+  for (const f of ["description", "version", "author", "homepage", "repository", "license", "keywords", "category", "tags"]) if (manifest[f] !== undefined) entry[f] = manifest[f];
+  const key = (p: Record<string, unknown>) => (typeof p.source === "string" ? posix.basename(tryPath(p.source) ?? p.source) : `\uffff${p.name}`);
+  const rest = (cat.plugins ?? []).filter((p) => p.name !== name && !(typeof p.source === "string" && tryPath(p.source) === tryPath(source)));
+  const at = layout.order === "append" ? rest.length : rest.findIndex((p) => (layout.order === "name" ? String(p.name) > name : key(p) > slug));
+  rest.splice(at < 0 ? rest.length : at, 0, entry);
+  return JSON.stringify({ ...cat, plugins: rest }, null, layout.indent) + (layout.finalNewline ? "\n" : "");
 }
 
 export interface ContributionPlan {
@@ -130,12 +210,19 @@ export interface ContributionPlan {
   marketplace: string;
   repo: string;
   base: string;
-  /** owner/repo the branch is pushed to: the marketplace itself, or your fork of it. */
+  /** "push": a branch on the marketplace repo; "fork": a branch on your fork (created if needed). */
+  via: "push" | "fork";
+  /** owner/repo the branch goes to; for a fork that doesn't exist yet, the name GitHub will most likely give it. */
   head: string;
-  fork: boolean;
+  forkExists?: boolean;
   branch: string;
   title: string;
+  catalog: string;
+  pluginDir: string;
+  manifest: string;
   files: string[];
+  contributing?: string;
+  template?: string;
   /** Set when this team was already proposed; the same branch and pull request are updated. */
   existing?: { url: string; number: number };
 }
@@ -155,6 +242,21 @@ function pluginFiles(name: string): Map<string, string> {
   return files;
 }
 
+/** The team's files as they'll be written in the marketplace, with the manifest where its plugins keep theirs. */
+function placedFiles(name: string, plan: Pick<ContributionPlan, "pluginDir" | "manifest">): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [path, text] of pluginFiles(name)) {
+    if (path !== "plugin.json") out.set(`${plan.pluginDir}/${path}`, text);
+    else {
+      const m = JSON.parse(text);
+      // Claude-style manifests don't take a category; the catalog entry still carries it.
+      if (plan.manifest.startsWith(".claude-plugin/")) delete m.category;
+      out.set(`${plan.pluginDir}/${plan.manifest}`, JSON.stringify(m, null, 2) + "\n");
+    }
+  }
+  return out;
+}
+
 /** Checks the team reads back as a marketplace plugin, the same way an install would. */
 async function verifyPlugin(name: string): Promise<void> {
   const cache = mkdtempSync(join(tmpdir(), "rt-local-"));
@@ -165,46 +267,110 @@ async function verifyPlugin(name: string): Promise<void> {
   }
 }
 
-/** Works out where a pull request would go, without changing anything. */
-export async function planContribution(name: string, marketplace?: string): Promise<ContributionPlan> {
+const TEMPLATES = [".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md", "pull_request_template.md", "PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md"];
+const CONTRIBUTING = [".github/CONTRIBUTING.md", "CONTRIBUTING.md", "docs/CONTRIBUTING.md"];
+
+interface Target {
+  plan: ContributionPlan;
+  catalogRaw: string;
+  layout: CatalogLayout;
+  defaultBranch: string;
+  me: string;
+}
+
+async function resolveTarget(name: string, marketplace: string | undefined, api: GitHubApi): Promise<Target> {
   const sq = loadConfig().squads[name];
   const local = sq?.source?.local;
   if (!local) throw new Error(`${name} is not a local team`);
   if (!existsSync(join(LOCAL_DIR, name, "roundtable.json"))) saveLocalTeam(name, sq);
   await verifyPlugin(name);
-  const targets = await contributionTargets();
-  const target = marketplace ? targets.find((t) => t.name === marketplace) : targets[0];
+  // Any GitHub marketplace works: a registered one by name, or owner/repo[#branch] directly.
+  const direct = marketplace?.includes("/") ? parseSource(marketplace) : undefined;
+  const target =
+    direct?.kind === "github"
+      ? { name: direct.repo, repo: direct.repo, ref: direct.ref }
+      : await contributionTargets().then((targets) => (marketplace ? targets.find((t) => t.name === marketplace) : targets[0]));
   if (!target) throw new Error(marketplace ? `${marketplace} is not a GitHub marketplace` : "add a GitHub marketplace first, for example samueltauil/roundtable-squads");
   const [me, repo] = await Promise.all([
-    ghApi<{ login: string }>("GET", "user").catch(() => {
+    api<{ login: string }>("GET", "user").catch(() => {
       throw new Error("the GitHub CLI isn't signed in; run gh auth login");
     }),
-    ghApi<{ default_branch: string; permissions?: { push?: boolean } }>("GET", `repos/${target.repo}`),
+    api<{ default_branch: string; archived?: boolean; allow_forking?: boolean; permissions?: { push?: boolean } }>("GET", `repos/${target.repo}`),
   ]);
-  const fork = !repo.permissions?.push;
-  const head = fork ? `${me.login}/${target.repo.split("/")[1]}` : target.repo;
+  if (repo.archived) throw new Error(`${target.repo} is archived, so it can't take pull requests`);
+  // A marketplace added as owner/repo#branch takes contributions on that branch.
+  const base = target.ref && (await exists(api, `repos/${target.repo}/branches/${enc(target.ref)}`)) ? target.ref : repo.default_branch;
+  let via: "push" | "fork" = repo.permissions?.push ? "push" : "fork";
+  if (via === "fork" && repo.allow_forking === false) throw new Error(`you can't push to ${target.repo} and it doesn't allow forks, so there's no way to open a pull request from here`);
+
+  let catalogPath = "", catalogRaw = "";
+  for (const f of MARKETPLACE_FILES) {
+    const t = await readText(api, target.repo, f, base);
+    if (t) [catalogPath, catalogRaw] = [f, t];
+    if (t) break;
+  }
+  if (!catalogRaw) throw new Error(`${target.repo} has no ${MARKETPLACE_FILES.join(" or ")} on ${base}`);
+  const layout = catalogLayout(catalogRaw);
+  const pluginDir = layout.pluginsDir ? `${layout.pluginsDir}/${name}` : name;
   const same = local.contribution?.repo === target.repo ? local.contribution : undefined;
-  if (!same && (await exists(`repos/${target.repo}/contents/plugins/${name}?ref=${repo.default_branch}`)))
-    throw new Error(`${target.name} already has a team called ${name}; rename this one first`);
-  return {
+  if (!same && (layout.names.includes(name) || (await exists(api, contents(target.repo, pluginDir, base)))))
+    throw new Error(`${target.name} already has a plugin called ${name}; rename this team first`);
+
+  let manifest = catalogPath.startsWith(".claude-plugin/") ? ".claude-plugin/plugin.json" : "plugin.json";
+  if (layout.sibling)
+    for (const f of MANIFEST_FILES)
+      if (await exists(api, contents(target.repo, `${layout.sibling}/${f}`, base))) {
+        manifest = f;
+        break;
+      }
+
+  let head = target.repo, forkExists: boolean | undefined;
+  if (via === "fork") {
+    const guess = `${me.login}/${target.repo.split("/")[1]}`;
+    const mine = await api<{ fork?: boolean; parent?: { full_name: string }; full_name: string }>("GET", `repos/${guess}`).catch(() => undefined);
+    forkExists = !!mine?.fork && mine.parent?.full_name === target.repo;
+    head = forkExists ? mine!.full_name : guess;
+  }
+  let template: string | undefined, contributing: string | undefined;
+  for (const f of TEMPLATES) if ((template = await readText(api, target.repo, f, base))) break;
+  for (const f of CONTRIBUTING)
+    if (await exists(api, contents(target.repo, f, base))) {
+      contributing = `https://github.com/${target.repo}/blob/${base}/${f}`;
+      break;
+    }
+
+  const plan: ContributionPlan = {
     team: name,
     marketplace: target.name,
     repo: target.repo,
-    base: repo.default_branch,
+    base,
+    via,
     head,
-    fork,
+    ...(forkExists !== undefined ? { forkExists } : {}),
     branch: same?.branch ?? `add-team-${name}`,
     title: `Add the ${sq.label} team`,
-    files: [...[...pluginFiles(name).keys()].map((f) => `plugins/${name}/${f}`), ".github/plugin/marketplace.json"],
+    catalog: catalogPath,
+    pluginDir,
+    manifest,
+    files: [],
+    ...(contributing ? { contributing } : {}),
+    ...(template ? { template } : {}),
     ...(same ? { existing: { url: same.url, number: same.number } } : {}),
   };
+  plan.files = [...placedFiles(name, plan).keys(), catalogPath];
+  return { plan, catalogRaw, layout, defaultBranch: repo.default_branch, me: me.login };
 }
 
-function prBody(name: string, sq: SquadConfig): string {
+/** Works out where a pull request would go and what it would change, without changing anything. */
+export async function planContribution(name: string, marketplace?: string, api: GitHubApi = ghApi): Promise<ContributionPlan> {
+  return (await resolveTarget(name, marketplace, api)).plan;
+}
+
+function prBody(name: string, sq: SquadConfig, plan: ContributionPlan): string {
   const local = sq.source!.local!;
   const seat = (m: MemberConfig) => `| ${m.nick} | ${m.role} | ${m.veto ? "yes" : ""} | ${m.duty ?? ""} | ${(m.brief ?? "").replace(/\|/g, "/")} |`;
   return [
-    `This adds **${sq.label}** (\`plugins/${name}\`), a team designed in Roundtable.`,
+    `This adds **${sq.label}** (\`${plan.pluginDir}\`), a team designed in [Roundtable](https://github.com/samueltauil/roundtable) where Copilot agents debate a task and agree on an MVP.`,
     "",
     sq.description ?? "",
     "",
@@ -213,68 +379,79 @@ function prBody(name: string, sq: SquadConfig): string {
     "|---|---|---|---|---|",
     ...sq.team.map(seat),
     "",
-    "The plugin carries every persona it seats, and `marketplace.json` is regenerated the same way `npm run marketplace` does it.",
-    "",
-    `Try it with \`!squad ${name}@<this marketplace>\` in Roundtable, or \`copilot plugin install\` from \`plugins/${name}\`.`,
+    `It's an ordinary Copilot plugin: the agents are in \`agents/\`, and the seating plan Roundtable uses is in \`roundtable.json\`, which other tools ignore. The entry in \`${plan.catalog}\` follows the existing ones.`,
+    ...(plan.template ? ["", "---", "", plan.template.trim()] : []),
   ].join("\n");
 }
 
-/** A marketplace catalog with `slug`'s entry added or replaced, exactly as the template's generate-marketplace.mjs builds it. */
-export function withTeamEntry<T extends { plugins: { source: unknown }[] }>(catalog: T, slug: string, manifest: Record<string, unknown>): T {
-  const entry: Record<string, unknown> = { name: manifest.name ?? slug, source: `./plugins/${slug}` };
-  for (const f of ["description", "version", "author", "homepage", "repository", "license", "keywords", "category", "tags"]) if (manifest[f] !== undefined) entry[f] = manifest[f];
-  const key = (p: { source: unknown }) => String(p.source).replace(/^\.\/plugins\//, "");
-  const plugins = [...catalog.plugins.filter((p) => key(p) !== slug), entry as T["plugins"][number]].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
-  return { ...catalog, plugins };
-}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Opens (or updates) a pull request that adds a local team to a GitHub marketplace. */
-export async function contributeTeam(name: string, marketplace?: string): Promise<{ url: string; number: number; updated: boolean }> {
-  const plan = await planContribution(name, marketplace);
+export async function contributeTeam(name: string, marketplace?: string, api: GitHubApi = ghApi, wait = sleep): Promise<{ url: string; number: number; updated: boolean; head: string }> {
+  const { plan, catalogRaw, layout, defaultBranch } = await resolveTarget(name, marketplace, api);
   const sq = loadConfig().squads[name];
-  if (plan.fork) {
-    if (!(await exists(`repos/${plan.head}`))) {
-      await ghApi("POST", `repos/${plan.repo}/forks`, { default_branch_only: true });
-      for (let i = 0; i < 15 && !(await exists(`repos/${plan.head}`)); i++) await new Promise((r) => setTimeout(r, 2000));
-    }
-    await ghApi("POST", `repos/${plan.head}/merge-upstream`, { branch: plan.base }).catch(() => undefined);
-  }
-  const baseSha = (await ghApi<{ object: { sha: string } }>("GET", `repos/${plan.repo}/git/ref/heads/${plan.base}`)).object.sha;
-  const baseTree = (await ghApi<{ tree: { sha: string } }>("GET", `repos/${plan.repo}/git/commits/${baseSha}`)).tree.sha;
-
-  // marketplace.json, regenerated like scripts/generate-marketplace.mjs: entries sorted by plugin folder.
-  const catFile = await ghApi<{ content: string }>("GET", `repos/${plan.repo}/contents/.github/plugin/marketplace.json?ref=${plan.base}`);
-  const catalog = withTeamEntry(
-    JSON.parse(Buffer.from(catFile.content, "base64").toString("utf8")),
-    name,
-    JSON.parse(readFileSync(join(LOCAL_DIR, name, "plugin.json"), "utf8")),
-  );
-
+  const baseSha = (await api<{ object: { sha: string } }>("GET", `repos/${plan.repo}/git/ref/heads/${enc(plan.base)}`)).object.sha;
+  const baseTree = (await api<{ tree: { sha: string } }>("GET", `repos/${plan.repo}/git/commits/${baseSha}`)).tree.sha;
+  const manifest = JSON.parse(readFileSync(join(LOCAL_DIR, name, "plugin.json"), "utf8"));
   const tree = [
-    ...[...pluginFiles(name)].map(([path, content]) => ({ path: `plugins/${name}/${path}`, mode: "100644", type: "blob", content })),
-    { path: ".github/plugin/marketplace.json", mode: "100644", type: "blob", content: JSON.stringify(catalog, null, 2) + "\n" },
+    ...[...placedFiles(name, plan)].map(([path, content]) => ({ path, mode: "100644", type: "blob", content })),
+    { path: plan.catalog, mode: "100644", type: "blob", content: addTeamToCatalog(catalogRaw, layout, name, manifest) },
   ];
-  const newTree = await ghApi<{ sha: string }>("POST", `repos/${plan.head}/git/trees`, { base_tree: baseTree, tree });
-  const commit = await ghApi<{ sha: string }>("POST", `repos/${plan.head}/git/commits`, {
-    message: `${plan.title}\n\n${sq.description ?? ""}`.trim(),
-    tree: newTree.sha,
-    parents: [baseSha],
-  });
-  if (await exists(`repos/${plan.head}/git/ref/heads/${plan.branch}`)) await ghApi("PATCH", `repos/${plan.head}/git/refs/heads/${plan.branch}`, { sha: commit.sha, force: true });
-  else await ghApi("POST", `repos/${plan.head}/git/refs`, { ref: `refs/heads/${plan.branch}`, sha: commit.sha });
 
-  const headRef = plan.fork ? `${plan.head.split("/")[0]}:${plan.branch}` : plan.branch;
-  const open = await ghApi<{ html_url: string; number: number }[]>("GET", `repos/${plan.repo}/pulls?state=open&head=${encodeURIComponent(`${plan.head.split("/")[0]}:${plan.branch}`)}`);
-  const pr = open[0] ?? (await ghApi<{ html_url: string; number: number }>("POST", `repos/${plan.repo}/pulls`, { title: plan.title, head: headRef, base: plan.base, body: prBody(name, sq), maintainer_can_modify: true }));
-  const contribution = { repo: plan.repo, url: pr.html_url, number: pr.number, branch: plan.branch, at: new Date().toISOString() };
+  // Writes the commit and points the branch at it. Only a branch this team already used is moved.
+  const writeBranch = async (head: string): Promise<string> => {
+    const t = await api<{ sha: string }>("POST", `repos/${head}/git/trees`, { base_tree: baseTree, tree });
+    const commit = await api<{ sha: string }>("POST", `repos/${head}/git/commits`, { message: `${plan.title}\n\n${sq.description ?? ""}`.trim(), tree: t.sha, parents: [baseSha] });
+    let branch = plan.branch;
+    if (await exists(api, `repos/${head}/git/ref/heads/${branch}`)) {
+      if (plan.existing) {
+        await api("PATCH", `repos/${head}/git/refs/heads/${branch}`, { sha: commit.sha, force: true });
+        return branch;
+      }
+      branch = `${branch}-${Date.now().toString(36).slice(-4)}`;
+    }
+    await api("POST", `repos/${head}/git/refs`, { ref: `refs/heads/${branch}`, sha: commit.sha });
+    return branch;
+  };
+
+  let head = plan.repo, branch: string;
+  try {
+    if (plan.via !== "push") throw new Error("no push access");
+    branch = await writeBranch(head);
+  } catch (pushErr) {
+    // No push access, or rules on the repo refuse new branches: go through a fork, like a person would.
+    const fork = await api<{ full_name: string; default_branch?: string }>("POST", `repos/${plan.repo}/forks`, { default_branch_only: plan.base === defaultBranch });
+    head = fork.full_name;
+    for (let i = 0; i < 20 && !(await exists(api, `repos/${head}/git/ref/heads/${enc(fork.default_branch ?? defaultBranch)}`)); i++) await wait(1500);
+    await api("POST", `repos/${head}/merge-upstream`, { branch: plan.base }).catch(() => undefined);
+    try {
+      branch = await writeBranch(head);
+    } catch (err) {
+      const why = plan.via === "push" ? ` (pushing to ${plan.repo} failed too: ${(pushErr as Error).message})` : "";
+      throw new Error(`couldn't write to your fork ${head}: ${(err as Error).message}. Sync it with ${plan.repo} on GitHub and try again${why}`);
+    }
+  }
+
+  const owner = head.split("/")[0];
+  const open = await api<{ html_url: string; number: number }[]>("GET", `repos/${plan.repo}/pulls?state=open&head=${enc(`${owner}:${branch}`)}`);
+  const pr =
+    open[0] ??
+    (await api<{ html_url: string; number: number }>("POST", `repos/${plan.repo}/pulls`, {
+      title: plan.title,
+      head: head === plan.repo ? branch : `${owner}:${branch}`,
+      base: plan.base,
+      body: prBody(name, sq, plan),
+      ...(head === plan.repo ? {} : { maintainer_can_modify: true }),
+    }));
+  const contribution = { repo: plan.repo, url: pr.html_url, number: pr.number, branch, at: new Date().toISOString() };
   registerSquad(name, { ...sq, source: { local: { ...sq.source!.local!, contribution } } });
-  return { url: pr.html_url, number: pr.number, updated: !!open[0] };
+  return { url: pr.html_url, number: pr.number, updated: !!open[0], head };
 }
 
 /** open, merged or closed, for a team that was proposed. */
-export async function contributionState(name: string): Promise<"open" | "merged" | "closed" | undefined> {
+export async function contributionState(name: string, api: GitHubApi = ghApi): Promise<"open" | "merged" | "closed" | undefined> {
   const c = loadConfig().squads[name]?.source?.local?.contribution;
   if (!c) return undefined;
-  const pr = await ghApi<{ state: string; merged: boolean }>("GET", `repos/${c.repo}/pulls/${c.number}`);
+  const pr = await api<{ state: string; merged: boolean }>("GET", `repos/${c.repo}/pulls/${c.number}`);
   return pr.merged ? "merged" : pr.state === "open" ? "open" : "closed";
 }

@@ -447,7 +447,9 @@
   .lt-plan b { color: var(--text); }
   .lt-plan ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
   .lt-plan summary { cursor: pointer; font-size: 12.5px; }
-  .lt-target { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .lt-target { display: flex; gap: 8px; align-items: center; font-size: 13px; flex-wrap: wrap; }
+  .lt-other { display: flex; gap: 6px; flex: 1; min-width: 220px; }
+  .lt-other input { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 13px; color: var(--text); }
   .lt-target select { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
   .mtag.local { background: var(--orange-bg); color: #f3c47a; }
   .mtag .ic { width: 11px; height: 11px; vertical-align: -1px; }
@@ -945,16 +947,22 @@ function localRow(t) {
   const b = (act, text, cls = "", dis = false, tip = "") => `<button class="btn mini ${cls}" data-pm="${act}" data-id="${esc(t.name)}" ${dis || busy ? "disabled" : ""} ${tip ? `title="${esc(tip)}"` : ""}>${text}</button>`;
   const acts = busy ? `<span class="pill none"><span class="spin"></span>${esc(busy)}…</span>`
     : [t.seated ? "" : b("seat", `${ic("table")} Seat team`, "primary", running(), running() ? "Wait for this debate to end" : "Seat this team for the next task"),
-       b("plan", `${ic("pr")} ${c && t.prState !== "closed" ? "Update PR" : "Propose to a marketplace"}`, t.seated ? "primary" : "", !targets.length, targets.length ? "Open a pull request that adds this team to a marketplace" : "Add a GitHub marketplace first"),
+       b("plan", `${ic("pr")} ${c && t.prState !== "closed" ? "Update PR" : "Propose to a marketplace"}`, t.seated ? "primary" : "", false, "Open a pull request that adds this team to any GitHub marketplace"),
        b("confirm-local", `${ic("trash")}`, "ghost", t.seated, t.seated ? "Seat another team first" : "Delete this team")].join("");
   const members = t.team.map((m) => `<span class="lt-m" title="${esc(m.role)}${m.isNew ? " · written for this team" : ""}">${av(m.nick)}${esc(m.nick)}${m.veto ? ` ${ic("veto")}` : ""}${m.isNew ? `<span class="mtag new">new</span>` : ""}</span>`).join("");
   let panel = "";
   if (plan) {
     const p = plan.plan;
-    const pick = targets.length > 1 ? `<label class="lt-target">Marketplace <select data-pm-target="${esc(t.name)}">${targets.map((x) => `<option value="${esc(x.name)}" ${(pm.target[t.name] ?? p?.marketplace) === x.name ? "selected" : ""}>${esc(x.name)} (${esc(x.repo)})</option>`).join("")}</select></label>` : "";
+    const cur = pm.target[t.name] ?? p?.marketplace ?? targets[0]?.name ?? "";
+    const pick = `<label class="lt-target">Marketplace <select data-pm-target="${esc(t.name)}">${targets.map((x) => `<option value="${esc(x.name)}" ${cur === x.name ? "selected" : ""}>${esc(x.name)} (${esc(x.repo)})</option>`).join("")}${cur && !targets.some((x) => x.name === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ""}</select>
+      <form class="lt-other" data-pm-other="${esc(t.name)}"><input placeholder="or any GitHub marketplace: owner/repo" aria-label="Another marketplace repository"><button class="btn mini ghost" type="submit">Check</button></form></label>`;
+    const how = !p ? "" : p.via === "push"
+      ? `Pushes the branch <span class="mono">${esc(p.branch)}</span> to <b>${esc(p.repo)}</b>, since you can (it switches to a fork if the repo's rules refuse new branches)`
+      : `You can't push to <b>${esc(p.repo)}</b>, so the branch <span class="mono">${esc(p.branch)}</span> goes to your fork <b>${esc(p.head)}</b>${p.forkExists ? "" : ", which is created first"}`;
     panel = `<div class="lt-plan">${pick}
-      ${plan.error ? `<div class="pl-err">${esc(plan.error)}</div>` : !p ? `<div class="thinking">Checking the plugin and ${esc(pm.target[t.name] ?? "the marketplace")}</div>` : `
-        <div>${p.existing ? `Updates <a href="${esc(p.existing.url)}" target="_blank" rel="noopener">PR #${p.existing.number}</a>` : "Opens a pull request"} on <b>${esc(p.repo)}</b> (into <span class="mono">${esc(p.base)}</span>) from the branch <span class="mono">${esc(p.branch)}</span>${p.fork ? ` on your fork <b>${esc(p.head)}</b>, since you can't push to it` : ""}. It's done as you, with the GitHub CLI.</div>
+      ${plan.error ? `<div class="pl-err">${esc(plan.error)}</div>` : !p ? `<div class="thinking">Reading ${esc(cur || "the marketplace")}: its layout, your access and its pull request template</div>` : `
+        <div>${p.existing ? `Updates <a href="${esc(p.existing.url)}" target="_blank" rel="noopener">PR #${p.existing.number}</a>` : "Opens a pull request"} into <span class="mono">${esc(p.base)}</span>. ${how}. It's done as you, with the GitHub CLI.</div>
+        <div>Follows how this marketplace is laid out: the team goes in <span class="mono">${esc(p.pluginDir)}/</span> with its manifest at <span class="mono">${esc(p.manifest)}</span>, and gets an entry in <span class="mono">${esc(p.catalog)}</span>.${p.template ? " The repo's pull request template is added to the description." : ""}${p.contributing ? ` Check its <a href="${esc(p.contributing)}" target="_blank" rel="noopener">contributing guide</a> first.` : ""}</div>
         <details><summary>${p.files.length} files</summary><ul class="mono">${p.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></details>
         <div class="mk-acts"><button class="btn mini primary" data-pm="contribute" data-id="${esc(t.name)}">${ic("pr")} ${p.existing ? "Update pull request" : "Open pull request"}</button><button class="btn mini ghost" data-pm="cancel-plan" data-id="">Cancel</button></div>`}
       ${plan.error ? `<div class="mk-acts"><button class="btn mini ghost" data-pm="cancel-plan" data-id="">Close</button></div>` : ""}
@@ -1016,10 +1024,18 @@ function renderPlugins() {
 }
 $("plugins").addEventListener("input", (ev) => { if (ev.target.id === "pm-q") { pm.q = ev.target.value; pm.qFocus = true; renderPlugins(); pm.qFocus = false; } });
 $("plugins").addEventListener("change", (ev) => { const n = ev.target.dataset?.pmTarget; if (n) { pm.target[n] = ev.target.value; planFor(n); } });
+$("plugins").addEventListener("submit", (ev) => {
+  const n = ev.target.dataset?.pmOther;
+  if (!n) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const v = ev.target.querySelector("input").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "");
+  if (/^[\w.-]+\/[\w.-]+(#.+)?$/.test(v)) { pm.target[n] = v; planFor(n); }
+}, true);
 async function planFor(name) {
-  pm.plan = { name }; pm.confirm = null; delete pm.errs[name]; renderPlugins();
-  try { const p = await post("/api/local-teams/plan", { name, marketplace: pm.target[name] }); if (pm.plan?.name === name) pm.plan = { name, plan: p }; }
-  catch (e) { if (pm.plan?.name === name) pm.plan = { name, error: e.message }; }
+  const req = {}; pm.plan = { name, req }; pm.confirm = null; delete pm.errs[name]; renderPlugins();
+  const cur = () => pm.plan?.req === req;
+  try { const p = await post("/api/local-teams/plan", { name, marketplace: pm.target[name] }); if (cur()) pm.plan = { name, req, plan: p }; }
+  catch (e) { if (cur()) pm.plan = { name, req, error: e.message }; }
   renderPlugins();
 }
 $("plugins").addEventListener("click", (ev) => {
