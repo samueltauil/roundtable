@@ -239,7 +239,7 @@ npm run client    # terminal 3: web client at http://127.0.0.1:8080
 
 ### Web client
 
-Open http://127.0.0.1:8080 to watch the debate and start tasks without installing an IRC client. The chat is the main stage: it takes the larger column, with bigger text and no join/leave noise. The board next to it shows where each idea stands. Use **Chat only** in the header to hide the board, for example when presenting. The server keeps one IRC connection (nick `presenter`) for the chat and follows the orchestrator's board state stream for the board.
+Open http://127.0.0.1:8080 to watch the debate and start tasks without installing an IRC client. The chat shows bigger text with no join/leave noise, in a readable column on the right; the board takes the rest of the screen and shows where each idea stands. Drag the edge between them to resize the chat (double-click it to reset), or use **Chat only** in the header to hide the board, for example when presenting. Marketplace groups on the start screen and in the Plugins drawer collapse, and the app remembers which ones you closed. The server keeps one IRC connection (nick `presenter`) for the chat and follows the orchestrator's board state stream for the board.
 
 How to read the board:
 
