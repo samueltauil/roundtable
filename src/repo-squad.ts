@@ -156,7 +156,7 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
 
 type PlanEntry = RepoSquadFile["team"][number] & Partial<Pick<MemberConfig, "nick" | "role" | "short" | "color">>;
 
-/** A seating plan: each entry names one of the package's agents, or a built-in Roundtable persona such as pm-bot. */
+/** A seating plan: each entry names one of the package's agents, or a built-in roundtable persona such as pm-bot. */
 export function planTeam(
   plan: { team: PlanEntry[] },
   agents: { name: string; path: string }[],

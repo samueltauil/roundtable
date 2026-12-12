@@ -1,4 +1,4 @@
-## Roundtable decision: Add a gh command to apply PR review suggestions locally
+## roundtable decision: Add a gh command to apply PR review suggestions locally
 
 Source: [cli/cli#15211](https://github.com/cli/cli/issues/15211)  
 Team: PMBot, APIBot, UIBot, QABot, ReviewBot  

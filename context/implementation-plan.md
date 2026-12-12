@@ -1,4 +1,4 @@
-# Roundtable — Implementation Plan
+# roundtable — Implementation Plan
 
 > A Copilot engineering team that argues back, decides, and ships real code to GitHub.
 
@@ -65,7 +65,7 @@ Primitives were checked against official docs (Dec 2026):
 | 13 | **No success criteria, cost budget, or fallback.** | Demo-day risk. | See §8 (risks) and §9 (runbook). |
 
 ### Prior art (and how this is different)
-ChatDev, MetaGPT, AutoGen GroupChat and CrewAI already do role-based multi-agent "software companies". Research on multi-agent debate (e.g., Du et al., 2023) shows that debate can improve answers. Roundtable is different in three ways:
+ChatDev, MetaGPT, AutoGen GroupChat and CrewAI already do role-based multi-agent "software companies". Research on multi-agent debate (e.g., Du et al., 2023) shows that debate can improve answers. roundtable is different in three ways:
 1. **It is built from Copilot primitives.** The same agent files work in VS Code, Copilot CLI, the cloud agent and the SDK.
 2. **It ends in real GitHub artifacts:** issues, PRs, Actions runs, code review and a deployed app.
 3. **Disagreement is a tracked, auditable ledger, not just chat.**

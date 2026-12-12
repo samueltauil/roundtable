@@ -56,7 +56,7 @@ export function saveLocalTeam(name: string, squad: SquadConfig, meta: Partial<Lo
         name,
         description,
         version: "1.0.0",
-        author: { name: meta.requestedBy ?? "Roundtable" },
+        author: { name: meta.requestedBy ?? "roundtable" },
         license: "MIT",
         keywords: ["roundtable-squad", "copilot-designed"],
         category: "squad",
@@ -370,7 +370,7 @@ function prBody(name: string, sq: SquadConfig, plan: ContributionPlan): string {
   const local = sq.source!.local!;
   const seat = (m: MemberConfig) => `| ${m.nick} | ${m.role} | ${m.veto ? "yes" : ""} | ${m.duty ?? ""} | ${(m.brief ?? "").replace(/\|/g, "/")} |`;
   return [
-    `This adds **${sq.label}** (\`${plan.pluginDir}\`), a team designed in [Roundtable](https://github.com/samueltauil/roundtable) where Copilot agents debate a task and agree on an MVP.`,
+    `This adds **${sq.label}** (\`${plan.pluginDir}\`), a team designed in [roundtable](https://github.com/samueltauil/roundtable) where Copilot agents debate a task and agree on an MVP.`,
     "",
     sq.description ?? "",
     "",
@@ -379,7 +379,7 @@ function prBody(name: string, sq: SquadConfig, plan: ContributionPlan): string {
     "|---|---|---|---|---|",
     ...sq.team.map(seat),
     "",
-    `It's an ordinary Copilot plugin: the agents are in \`agents/\`, and the seating plan Roundtable uses is in \`roundtable.json\`, which other tools ignore. The entry in \`${plan.catalog}\` follows the existing ones.`,
+    `It's an ordinary Copilot plugin: the agents are in \`agents/\`, and the seating plan roundtable uses is in \`roundtable.json\`, which other tools ignore. The entry in \`${plan.catalog}\` follows the existing ones.`,
     ...(plan.template ? ["", "---", "", plan.template.trim()] : []),
   ].join("\n");
 }

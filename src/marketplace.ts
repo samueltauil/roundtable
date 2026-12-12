@@ -341,7 +341,7 @@ function checkPlan(plan: SquadPlan, at: string): SquadPlan {
   return plan;
 }
 
-/** Catalog entries Roundtable offers as squads. Other plugins in the same marketplace are left alone. */
+/** Catalog entries roundtable offers as squads. Other plugins in the same marketplace are left alone. */
 export function isSquadPlugin(p: CatalogPlugin): boolean {
   return p.category === "squad" || (p.keywords ?? []).includes("roundtable-squad");
 }

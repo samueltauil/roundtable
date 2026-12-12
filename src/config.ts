@@ -17,7 +17,7 @@ export interface MemberConfig {
   color?: string;
   /** Squad-specific behavior layered on top of the shared .agent.md profile (for example "fights for simplicity"). */
   brief?: string;
-  /** Path (relative to the Roundtable root) of a profile outside .github/agents, for example one fetched from another repo. */
+  /** Path (relative to the roundtable root) of a profile outside .github/agents, for example one fetched from another repo. */
   profile?: string;
 }
 

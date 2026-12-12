@@ -46,7 +46,7 @@ interface TurnState {
 export class TeamAgent {
   private session?: Session;
   private state: TurnState = { phase: "opening", actions: 0, proposals: 0 };
-  /** The OpenSpec draft the team writes after the decision; set by the Roundtable before the spec phase. */
+  /** The OpenSpec draft the team writes after the decision; set by the roundtable before the spec phase. */
   spec?: SpecDraft;
   /** Set on the one member who reviews readiness in the spec phase. */
   canRecommend = false;

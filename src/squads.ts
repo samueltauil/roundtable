@@ -92,7 +92,7 @@ export function createAgent(spec: AgentSpec, dir = AGENTS_DIR): AgentInfo {
   const doc = [
     "---",
     `name: ${agent}`,
-    `description: ${nick}, the ${role} of the Roundtable team. ${goal.replace(/[.\s]*$/, ".")}`,
+    `description: ${nick}, the ${role} of the roundtable team. ${goal.replace(/[.\s]*$/, ".")}`,
     `tools: ["read", "search"]`,
     "---",
     "",

@@ -271,7 +271,7 @@ export class Roundtable {
     this.spec = undefined;
     this.teamDesign = { request, requestedBy: by, members: [] };
     this.phase = "team";
-    this.mediator.topic(`Roundtable | Designing a team for ${by} | !task <idea> when it's ready`);
+    this.mediator.topic(`roundtable | Designing a team for ${by} | !task <idea> when it's ready`);
     this.announce(`${fmt.bold("New team")} requested by ${by}: ${request}. Designing it now; new members become .github/agents profiles.`);
     this.emit();
     let design: TeamDesign;
@@ -325,7 +325,7 @@ export class Roundtable {
     const tally = l
       ? `${l.byStatus("accepted").length} accepted, ${l.contested().length} contested, minds changed: ${l.mindsChanged}`
       : "waiting for a task";
-    this.mediator.topic(`Roundtable | ${label} | ${tally} | !task <idea> or !issue owner/repo#N`);
+    this.mediator.topic(`roundtable | ${label} | ${tally} | !task <idea> or !issue owner/repo#N`);
     this.emit();
   }
 
@@ -735,7 +735,7 @@ export class Roundtable {
         .join("\n") || "- none";
     const src = task.source.kind === "issue" ? `[${task.source.repo}#${task.source.number}](${task.source.url})` : "channel request";
     const record = [
-      `## Roundtable decision: ${task.title}`,
+      `## roundtable decision: ${task.title}`,
       ``,
       `Source: ${src}  `,
       `Team: ${this.cfg.team.map((m) => m.nick).join(", ")}  `,

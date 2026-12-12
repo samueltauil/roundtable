@@ -1,6 +1,6 @@
 ---
 name: consensus
-description: How MediatorBot turns a finished Roundtable debate ledger into a decision record and task assignments. Use after the debate and vote phases end.
+description: How MediatorBot turns a finished roundtable debate ledger into a decision record and task assignments. Use after the debate and vote phases end.
 ---
 
 # Consensus and assignment

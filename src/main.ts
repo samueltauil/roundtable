@@ -51,7 +51,7 @@ async function defaultSquad(): Promise<string> {
 }
 
 console.log(`[roundtable] connecting to ${cfg.irc.host}:${cfg.irc.port}${cfg.irc.tls ? " (tls)" : ""} ${cfg.irc.channel}`);
-const mediator = new IrcBot(cfg.mediator.nick, cfg, "Roundtable moderator");
+const mediator = new IrcBot(cfg.mediator.nick, cfg, "roundtable moderator");
 await mediator.connect(); // joins first, so the channel creator (op) can set the topic
 
 // One IRC connection per squad member. Switching squads connects newcomers and lets the others leave.
@@ -69,7 +69,7 @@ async function botPool(team: MemberConfig[]): Promise<Map<string, IrcBot>> {
     team
       .filter((m) => !bots.has(m.nick))
       .map(async (m) => {
-        const bot = new IrcBot(m.nick, cfg, `Roundtable ${m.role}`);
+        const bot = new IrcBot(m.nick, cfg, `roundtable ${m.role}`);
         await bot.connect();
         bots.set(m.nick, bot);
         botNicks.add(bot.nick.toLowerCase());
@@ -292,10 +292,10 @@ function designTeam(request: string, requestedBy: string): Promise<void> {
   return squadSwitch;
 }
 
-void mediator.say(`Roundtable is in session with ${table.agents.map((a) => a.nick).join(", ")}. Type !help to see commands.`);
+void mediator.say(`roundtable is in session with ${table.agents.map((a) => a.nick).join(", ")}. Type !help to see commands.`);
 
 const shutdown = async () => {
-  for (const b of [mediator, ...bots.values()]) b.quit("Roundtable adjourned");
+  for (const b of [mediator, ...bots.values()]) b.quit("roundtable adjourned");
   await client.stop().catch(() => undefined);
   setTimeout(() => process.exit(0), 500);
 };

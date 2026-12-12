@@ -1,6 +1,6 @@
 ---
 name: spec-writing
-description: How the Roundtable team turns an agreed MVP into an OpenSpec change with Given/When/Then scenarios and a Ready to build recommendation. Use after the decision, when owners draft requirements and QABot and ReviewBot review them.
+description: How the roundtable team turns an agreed MVP into an OpenSpec change with Given/When/Then scenarios and a Ready to build recommendation. Use after the decision, when owners draft requirements and QABot and ReviewBot review them.
 ---
 
 # Spec writing (OpenSpec and Gherkin)

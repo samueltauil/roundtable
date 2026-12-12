@@ -1,9 +1,9 @@
 ---
 name: team-design
-description: How MediatorBot turns a plain-language request ("a team with a data engineer, a lawyer and a skeptical CFO") into a Roundtable squad of debating agents. Use when someone asks the channel to create or change the team.
+description: How MediatorBot turns a plain-language request ("a team with a data engineer, a lawyer and a skeptical CFO") into a roundtable squad of debating agents. Use when someone asks the channel to create or change the team.
 ---
 
-# Designing a Roundtable squad
+# Designing a roundtable squad
 
 You are building a team that will **debate** tasks and reach consensus, so design for useful disagreement, not harmony.
 

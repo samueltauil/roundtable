@@ -96,7 +96,7 @@ irc.connect({
   password: cfg.irc.password,
   nick: NICK,
   username: "webclient",
-  gecos: "Roundtable web client",
+  gecos: "roundtable web client",
   auto_reconnect: true,
 });
 

@@ -43,7 +43,7 @@ Full transcript and decision record from that run: [`examples/cli-cli-15211`](ex
 
 ## Squads: pick a team, or ask Copilot to build one
 
-The debating team is a **squad**. Teams aren't stored in this repo: they are plugins in a marketplace, and the default one is [samueltauil/roundtable-squads](https://github.com/samueltauil/roundtable-squads). On first start Roundtable installs `product-squad` from it and seats it. The marketplace has eight teams:
+The debating team is a **squad**. Teams aren't stored in this repo: they are plugins in a marketplace, and the default one is [samueltauil/roundtable-squads](https://github.com/samueltauil/roundtable-squads). On first start roundtable installs `product-squad` from it and seats it. The marketplace has eight teams:
 
 | Team | Members | What changes |
 |---|---|---|
@@ -56,7 +56,7 @@ The debating team is a **squad**. Teams aren't stored in this repo: they are plu
 | `ai-feature-review` | PMBot, MLBot, EvalBot, SafetyBot | Evaluations before launch; shares the `ai-eval-plan` skill |
 | `data-privacy` | PMBot, DataBot, AnalystBot, PrivacyBot | Collect less, keep it shorter; shares the `privacy-by-design` skill |
 
-Switch with `!squad <name>` (for example `!squad lean-trio`), or pick a card on the web client's start screen. If the marketplace can't be reached on first start (offline, or `gh` isn't signed in), Roundtable seats a built-in starter trio (PMBot, APIBot, ReviewBot) so the demo still runs.
+Switch with `!squad <name>` (for example `!squad lean-trio`), or pick a card on the web client's start screen. If the marketplace can't be reached on first start (offline, or `gh` isn't signed in), roundtable seats a built-in starter trio (PMBot, APIBot, ReviewBot) so the demo still runs.
 
 The built-in personas (PMBot, APIBot, UIBot, QABot, ReviewBot, SecBot) live in [`.github/agents`](.github/agents) and are listed under `personas` in `roundtable.config.json`. Any team can seat them by name, so a plugin only needs to ship the agents that are new.
 
@@ -78,8 +78,8 @@ Any message that asks to create, build or assemble a team or squad works, as doe
 
 A designed team is saved only on your machine, as a team plugin in `.roundtable/local/<team>/` (git-ignored) with the same layout as a marketplace team: `plugin.json`, `roundtable.json` and an `agents/` folder holding every persona it seats. It's tagged **local only** on its card, and the **Local teams** tab of the Plugins panel shows what was asked for, by whom, and which personas were written for it. From there you can:
 
-- **Install it in Copilot CLI**: copy `copilot plugin install ./.roundtable/local/<team>` and its agents are available outside Roundtable.
-- **Propose it to a marketplace**: any GitHub marketplace, one you added or any `owner/repo`, not only ones you own. Roundtable previews the pull request first, then opens it with your GitHub CLI sign-in:
+- **Install it in Copilot CLI**: copy `copilot plugin install ./.roundtable/local/<team>` and its agents are available outside roundtable.
+- **Propose it to a marketplace**: any GitHub marketplace, one you added or any `owner/repo`, not only ones you own. roundtable previews the pull request first, then opens it with your GitHub CLI sign-in:
   - It follows the target's own layout, read from its catalog and an existing plugin: `.github/plugin/marketplace.json` or `.claude-plugin/marketplace.json`, the plugin folder and `source` style (including `metadata.pluginRoot`), where plugin manifests live, how entries are ordered, and the indentation. For roundtable-squads that matches what its generator and checks expect.
   - It pushes a branch when you can, and goes through your fork when you can't (the fork is created if needed, under whatever name GitHub gives it), or when the repo's rules refuse new branches. A marketplace added as `owner/repo#branch` gets the pull request on that branch.
   - The repo's pull request template is added to the description, and the preview links its contributing guide.
@@ -87,7 +87,7 @@ A designed team is saved only on your machine, as a team plugin in `.roundtable/
   - Archived repos, repos that allow neither pushes nor forks, plugin name clashes, and organizations that require SAML single sign-on for your token are reported before anything is written.
 - **Delete it**, which removes its folder and the personas written for it.
 
-Proposing is only offered in the web client, never as a channel command, because it acts with the GitHub identity of the machine running Roundtable.
+Proposing is only offered in the web client, never as a channel command, because it acts with the GitHub identity of the machine running roundtable.
 
 ### Bring a repository's own team
 
@@ -98,9 +98,9 @@ Personas don't have to live in this repo. Any repository with Copilot custom age
 !squad owner/repo security-reviewer,api-designer
 ```
 
-Or use the **Load repo team** box on the start screen. Roundtable reads the agents with `gh api`, caches them in `.roundtable/` (git-ignored), registers a squad named after the repo and switches to it. Each agent argues from its own profile, plus a brief saying which repo it speaks for.
+Or use the **Load repo team** box on the start screen. roundtable reads the agents with `gh api`, caches them in `.roundtable/` (git-ignored), registers a squad named after the repo and switches to it. Each agent argues from its own profile, plus a brief saying which repo it speaks for.
 
-Without a squad file, Roundtable picks seats automatically. Agents marked `disable-model-invocation: true` are skipped. Reviewer, security, safety, legal and compliance agents get a veto (at most two). PMBot joins unless the repo has a product role, and built-in bots fill the table up to three seats. If a repo has more than six agents, pick them by name.
+Without a squad file, roundtable picks seats automatically. Agents marked `disable-model-invocation: true` are skipped. Reviewer, security, safety, legal and compliance agents get a veto (at most two). PMBot joins unless the repo has a product role, and built-in bots fill the table up to three seats. If a repo has more than six agents, pick them by name.
 
 To control the table, add `.github/roundtable.json` to the repository. Each entry names one of the repo's agents, or a built-in persona such as `pm-bot`:
 

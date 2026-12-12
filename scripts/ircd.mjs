@@ -58,7 +58,7 @@ function writeConfig(exe) {
   if (existsSync(conf)) return conf;
   const dist = dirname(exe);
   const doc = YAML.parseDocument(readFileSync(join(dist, "default.yaml"), "utf8"));
-  doc.setIn(["network", "name"], "Roundtable");
+  doc.setIn(["network", "name"], "roundtable");
   doc.setIn(["server", "name"], "roundtable.local");
   // Loopback plaintext only: no TLS certificates needed for a local demo.
   doc.setIn(["server", "listeners"], doc.createNode({ [`127.0.0.1:${PORT}`]: null, [`[::1]:${PORT}`]: null }));

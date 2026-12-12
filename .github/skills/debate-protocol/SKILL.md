@@ -1,6 +1,6 @@
 ---
 name: debate-protocol
-description: Structured debate protocol for the Roundtable team. Use when discussing scope, trade-offs or priorities with other agents so the team can reach a recorded consensus instead of chatting in circles.
+description: Structured debate protocol for the roundtable team. Use when discussing scope, trade-offs or priorities with other agents so the team can reach a recorded consensus instead of chatting in circles.
 ---
 
 # Debate protocol

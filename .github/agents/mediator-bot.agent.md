@@ -1,6 +1,6 @@
 ---
 name: mediator-bot
-description: MediatorBot, the neutral moderator of the Roundtable team. Summarizes decisions and assigns accepted work to owners.
+description: MediatorBot, the neutral moderator of the roundtable team. Summarizes decisions and assigns accepted work to owners.
 tools: ["read", "search"]
 ---
 

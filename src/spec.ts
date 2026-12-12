@@ -8,7 +8,7 @@ import type { Ledger } from "./ledger.ts";
 import type { Assignment } from "./mediator.ts";
 
 /**
- * Turns an agreed Roundtable decision into an OpenSpec change plus a Gherkin feature, following the
+ * Turns an agreed roundtable decision into an OpenSpec change plus a Gherkin feature, following the
  * spec-driven delivery loop: AI drafts requirements and scenarios, people decide at the Ready to build gate.
  * Files are rendered by code from structured tool calls, so their shape is always valid.
  */
@@ -242,7 +242,7 @@ export class SpecDraft {
       `# ${this.taskTitle}`,
       ``,
       `## Purpose`,
-      `Requirements and acceptance scenarios agreed by the Roundtable team for: ${this.taskTitle}.`,
+      `Requirements and acceptance scenarios agreed by the roundtable team for: ${this.taskTitle}.`,
       ``,
       `## ADDED Requirements`,
       ``,
@@ -279,7 +279,7 @@ export class SpecDraft {
     return [
       `# Readiness record`,
       ``,
-      `> Drafted by the Roundtable agents. \`unconfirmed\` means no person has confirmed it yet: an AI draft is not confirmation.`,
+      `> Drafted by the roundtable agents. \`unconfirmed\` means no person has confirmed it yet: an AI draft is not confirmation.`,
       ``,
       `## Capability confirmation`,
       ``,
