@@ -1,6 +1,6 @@
 import { CopilotClient, defineTool, approveAll, type Tool } from "@microsoft/copilot-sdk";
 import type { Config, MemberConfig } from "./config.ts";
-import { ROOT, loadAgent, loadSkill, loadTeamInstructions } from "./config.ts";
+import { ROOT, loadAgent, loadSkill, loadTeamInstructions, loadTeamSkills } from "./config.ts";
 import type { IrcBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
 import type { Item, Ledger, LedgerResult, Status, VoteChoice } from "./ledger.ts";
@@ -79,11 +79,12 @@ export class TeamAgent {
       : "\n\nYou do not hold a veto; never set blocking=true.";
     const brief = this.member.brief ? `\n\nIn this squad, the person who formed the team asked you to: ${this.member.brief}` : "";
     const learned = this.lessons?.prompt(this.member) ?? "";
+    const skills = loadTeamSkills(this.cfg.squads[this.cfg.squad]?.skills);
     this.session = await client.createSession({
       clientName: "roundtable",
       model: profile.model ?? this.cfg.model ?? undefined,
       workingDirectory: ROOT,
-      systemMessage: systemPrompt(this.nick, this.member.role, profile.body, protocol + veto + brief + learned, this.roster) as never,
+      systemMessage: systemPrompt(this.nick, this.member.role, profile.body, protocol + veto + brief + skills + learned, this.roster) as never,
       tools: { availableTools: ["custom:*"], definitions: this.tools(ledger, transcript) },
       permissions: { onRequest: approveAll },
     });

@@ -26,7 +26,9 @@ export interface SquadConfig {
   label: string;
   description?: string;
   /** Set when the squad came from another repository's custom agents, or from a marketplace plugin. */
-  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string };
+  source?: { repo?: string; dir?: string; squadFile?: boolean; plugin?: string; version?: string; catalogVersion?: string };
+  /** Skills the whole team shares (ROOT-relative SKILL.md paths), e.g. the skills packaged with a plugin. */
+  skills?: string[];
   team: MemberConfig[];
 }
 
@@ -119,6 +121,25 @@ export function loadAgent(name: string, profile?: string): MarkdownDoc & { model
 
 export function loadSkill(name: string): string {
   return readMarkdown(join(ROOT, ".github", "skills", name, "SKILL.md")).body;
+}
+
+/**
+ * The squad's shared skills as one prompt section. Each skill keeps its name and description, and its
+ * body is trimmed so a large skill pack can't crowd out the persona and the debate protocol.
+ */
+export function loadTeamSkills(paths: string[] | undefined, perSkill = 1500, total = 5000): string {
+  let out = "";
+  for (const p of paths ?? []) {
+    const abs = join(ROOT, p);
+    if (!existsSync(abs)) continue;
+    const doc = readMarkdown(abs);
+    const name = String(doc.meta.name ?? p.split("/").at(-2) ?? "skill");
+    const body = doc.body.length > perSkill ? `${doc.body.slice(0, perSkill)}\n(trimmed)` : doc.body;
+    const part = `\n\n### Skill: ${name}${doc.meta.description ? `\n${String(doc.meta.description)}` : ""}\n${body}`;
+    if (out.length + part.length > total) break;
+    out += part;
+  }
+  return out ? `\n\n## Team skills\nYour team ships these skills. Apply them where they bear on the task, and cite them by name when you do.${out}` : "";
 }
 
 export function loadTeamInstructions(): string {

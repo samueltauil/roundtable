@@ -113,18 +113,21 @@ To control the table, add `.github/roundtable.json` to the repository. Each entr
 
 The `gh` token must be able to read the repository; organizations that enforce SAML SSO need an authorized token. Long profiles are trimmed to 6,000 characters in the system prompt.
 
-### Squads as Agent Plugins
+### Teams as Agent Plugins
 
-A squad can be packaged as an [Agent Plugin](https://agent-plugins.org) and shared through a plugin marketplace, so a team is picked like any other Copilot plugin. The personas are ordinary Copilot custom agents, which means the same package also installs in Copilot CLI with `copilot plugin marketplace add samueltauil/roundtable`.
+A plugin is a team. Its Copilot custom agents are the members who take the seats, and its skills are the team's shared skills: every member gets them in its prompt and is asked to apply them and cite them by name. Teams are packaged as [Agent Plugins](https://agent-plugins.org) and shared through a plugin marketplace, so a team is picked like any other Copilot plugin, and the same package also installs in Copilot CLI with `copilot plugin marketplace add samueltauil/roundtable`.
 
 ```text
 squads/fintech-launch/
   plugin.json                          Agent Plugins 1.0 manifest
   com.github.copilot/agents/
-    compliance-bot.agent.md            Copilot custom agents, one per persona
+    compliance-bot.agent.md            Copilot custom agents: the members
     ledger-bot.agent.md
     growth-bot.agent.md
+  skills/<name>/SKILL.md               optional skills the whole team shares
 ```
+
+Older Copilot plugins work too: Roundtable reads `agents/` and `skills/` (or the folders named in the manifest's `agents` and `skills` fields). For example, `sdlc-agents` from [samueltauil/copilot-plugins](https://github.com/samueltauil/copilot-plugins) seats its architect, developer, orchestrator, planner and tester, and all of them share its `sdlc-conventions` skill.
 
 The seating plan sits in the manifest's `extensions`, under Roundtable's own namespace, so other clients ignore it:
 
@@ -149,17 +152,26 @@ The seating plan sits in the manifest's `extensions`, under Roundtable's own nam
 }
 ```
 
-Each seat names a plugin agent by file name, or a built-in persona such as `api-bot`. A squad has 2 to 7 seats and at most two vetoes. A plugin without a plan still works: every agent takes a seat, and review, security or compliance agents get the veto.
+Each seat names a plugin agent by file name, or a built-in persona such as `api-bot`. A team has 2 to 7 seats and at most two vetoes. A plugin without a plan still works: every agent takes a seat, review, security or compliance agents get the veto, and PMBot joins if no one speaks for the product. A plugin with skills but no agents has nobody to seat, so it can't be a team.
 
-A marketplace is the `.github/plugin/marketplace.json` catalog that Copilot CLI uses. Roundtable lists the entries with `"category": "squad"` (or the keyword `roundtable-squad`) and leaves other plugins alone. This repository ships one, `roundtable-squads`, with two example squads. In the channel or on the start screen:
+A marketplace is the `.github/plugin/marketplace.json` catalog that Copilot CLI uses. This repository ships one, `roundtable-squads`, with two example teams. Entries with `"category": "squad"` (or the keyword `roundtable-squad`) are marked as squads, but any plugin with custom agents can take the table.
+
+**Manage plugins in the web client.** The **Plugins** button in the header (or **Manage plugins** on the start screen) opens a panel where you can:
+
+- add a marketplace (`owner/repo`, `owner/repo#ref` or a local folder), refresh its catalog, or remove it along with the teams installed from it;
+- see every plugin as a team: how many agents and skills it has, each member's description and the shared skills, or why it can't be seated;
+- install, update (when the catalog has a newer version), seat or uninstall a team. The seated team is highlighted and can't be uninstalled, and a marketplace listed in `roundtable.config.json` is pinned.
+
+The same works in the channel:
 
 ```text
-!marketplace                                  list squads from every marketplace
-!marketplace add octo-org/squads              add a marketplace from GitHub (or a local folder)
-!squad fintech-launch@roundtable-squads       install a squad and seat it
+!marketplace                                  list every plugin in every marketplace
+!marketplace add octo-org/teams               add a marketplace from GitHub (or a local folder)
+!marketplace remove octo-org-teams            remove it and uninstall its teams
+!squad fintech-launch@roundtable-squads       install a team and seat it
 ```
 
-Plugin paths are checked so they cannot leave the package, manifests are validated against the Agent Plugins 1.0 rules (unknown fields are reported and ignored), and agents are cached under `.roundtable/plugins/`. Both example manifests validate against the official schema.
+Plugin paths are checked so they cannot leave the package, manifests are validated against the Agent Plugins 1.0 rules (unknown fields are reported and ignored), and agents and skills are cached under `.roundtable/plugins/`. Shared skills are trimmed (1,500 characters each, 5,000 in total) so they can't crowd out the persona. Both example manifests validate against the official schema.
 
 ### Agents that reflect and learn
 
@@ -267,8 +279,8 @@ You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge
 | `!status` | Show the ledger |
 | `!squad [name]` | List squads, or switch the team for the next task |
 | `!squad owner/repo [a,b]` | Load a repository's own Copilot agents as the squad |
-| `!squad plugin@marketplace` | Install a squad packaged as an Agent Plugin and seat it |
-| `!marketplace [add <src>&#124;remove <name>]` | List squad plugins, or add or remove a marketplace (owner/repo, owner/repo#ref, or a folder) |
+| `!squad plugin@marketplace` | Install a team packaged as an Agent Plugin (its agents and shared skills) and seat it |
+| `!marketplace [add <src>&#124;remove <name>]` | List plugins, or add or remove a marketplace (owner/repo, owner/repo#ref, or a folder) |
 | `!lessons [nick]` | Show what the squad, or one agent, has learned |
 | `!forget <nick> [n\|all]` | Drop one lesson, or all of an agent's lessons |
 | `!team <description>` | Let Copilot design a new squad (plain "create a team with ..." also works when nothing is running) |

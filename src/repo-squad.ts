@@ -194,3 +194,13 @@ export function registerSquad(key: string, squad: SquadConfig): void {
   all[key] = squad;
   writeFileSync(REPO_SQUADS_PATH, JSON.stringify(all, null, 2) + "\n");
 }
+
+/** Removes an external squad. Returns false when it wasn't registered. */
+export function unregisterSquad(key: string): boolean {
+  if (!existsSync(REPO_SQUADS_PATH)) return false;
+  const all = JSON.parse(readFileSync(REPO_SQUADS_PATH, "utf8")) as Record<string, SquadConfig>;
+  if (!all[key]) return false;
+  delete all[key];
+  writeFileSync(REPO_SQUADS_PATH, JSON.stringify(all, null, 2) + "\n");
+  return true;
+}

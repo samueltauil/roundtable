@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT } from "../src/config.ts";
+import { ROOT, loadTeamSkills } from "../src/config.ts";
 import { NAMESPACE, isSquadPlugin, localReader, parseMarketplace, parseSource, readManifest, readSquadPlugin, safePath } from "../src/marketplace.ts";
 
 const V1 = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
@@ -40,6 +40,34 @@ test("marketplace sources and catalogs", () => {
   assert.ok(cat.plugins.length >= 2 && cat.plugins.every(isSquadPlugin));
   assert.equal(isSquadPlugin({ name: "x", source: "./x", keywords: ["roundtable-squad"] }), true);
   assert.equal(isSquadPlugin({ name: "x", source: "./x" }), false);
+});
+
+test("a plugin is a team: its agents take seats and its skills are shared by every member", async () => {
+  const pkg = mkdtempSync(join(tmpdir(), "rt-team-"));
+  const cache = mkdtempSync(join(tmpdir(), "rt-team-cache-"));
+  try {
+    mkdirSync(join(pkg, "agents"));
+    mkdirSync(join(pkg, "skills", "sdlc-conventions"), { recursive: true });
+    writeFileSync(join(pkg, "plugin.json"), JSON.stringify({ name: "sdlc-agents", version: "1.0.0", description: "A delivery team" }));
+    writeFileSync(join(pkg, "agents", "planner.agent.md"), "---\ndescription: Plans the work\n---\nYou plan.");
+    writeFileSync(join(pkg, "agents", "security-reviewer.agent.md"), "---\ndescription: Reviews for security\n---\nYou review.");
+    writeFileSync(join(pkg, "agents", "router.agent.md"), "---\ndescription: Routes\ndisable-model-invocation: true\n---\nYou route.");
+    writeFileSync(join(pkg, "skills", "sdlc-conventions", "SKILL.md"), `---\nname: sdlc-conventions\ndescription: How this team delivers\n---\nEvery change ships behind a flag. ${"x".repeat(3000)}`);
+
+    const { squad, skipped } = await readSquadPlugin(localReader(pkg), "sdlc-agents@test", cache);
+    assert.deepEqual(skipped, ["router"]);
+    assert.ok(squad.team.some((m) => m.nick === "Planner") && squad.team.some((m) => m.nick === "SecurityReviewer" && m.veto));
+    assert.equal(squad.skills?.length, 1);
+
+    const prompt = loadTeamSkills(squad.skills);
+    assert.match(prompt, /## Team skills/);
+    assert.match(prompt, /### Skill: sdlc-conventions\nHow this team delivers\nEvery change ships behind a flag/);
+    assert.ok(prompt.length < 2000, "long skills are trimmed");
+    assert.equal(loadTeamSkills(undefined), "");
+  } finally {
+    rmSync(pkg, { recursive: true, force: true });
+    rmSync(cache, { recursive: true, force: true });
+  }
 });
 
 test("a squad plugin seats its plan: plugin agents plus built-in personas", async () => {

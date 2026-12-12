@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { ROOT, loadConfig, type MemberConfig, type SquadConfig } from "./config.ts";
-import { PALETTE, autoTeam, frontmatter, initials, planTeam, registerSquad, repoNick, repoRole, type RepoAgent } from "./repo-squad.ts";
+import { PALETTE, autoTeam, frontmatter, initials, planTeam, registerSquad, repoNick, repoRole, unregisterSquad, type RepoAgent } from "./repo-squad.ts";
 
 const run = promisify(execFile);
 
@@ -194,12 +194,33 @@ export async function addMarketplace(spec: string): Promise<MarketplaceEntry> {
   return entry;
 }
 
-export function removeMarketplace(name: string): boolean {
+export function removeMarketplace(name: string): { removed: boolean; uninstalled: string[] } {
   const r = registry();
-  if (!r[name]) return false;
+  if (!r[name]) return { removed: false, uninstalled: [] };
   delete r[name];
   saveRegistry(r);
-  return true;
+  // Squads installed from this marketplace go with it, like plugins do when Copilot CLI removes a marketplace.
+  const uninstalled = Object.keys(loadConfig().squads).filter((id) => id.endsWith(`@${name}`) && uninstallSquad(id));
+  return { removed: true, uninstalled };
+}
+
+/** Re-reads a registered marketplace's catalog from where it was added. */
+export async function refreshMarketplace(name: string): Promise<MarketplaceEntry> {
+  const e = registry()[name];
+  if (!e) throw new Error(`no marketplace named ${name}`);
+  return addMarketplace(e.from.kind === "github" ? `${e.from.repo}${e.from.ref ? `#${e.from.ref}` : ""}` : e.from.path);
+}
+
+/** Marketplaces listed in roundtable.config.json come back on every list, so they can't be removed. */
+export function isPinned(entry: MarketplaceEntry): boolean {
+  return (loadConfig().marketplaces ?? []).some((spec) => {
+    try {
+      const f = parseSource(spec);
+      return f.kind === "local" ? entry.from.kind === "local" && resolve(f.path) === resolve(entry.from.path) : entry.from.kind === "github" && entry.from.repo === f.repo;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** Registered marketplaces. Local folders listed in the config's `marketplaces` are re-read every time. */
@@ -231,6 +252,8 @@ export interface PluginManifest {
   agentPlugins: boolean;
   /** Legacy Copilot plugins name their agent folder(s) in the manifest. */
   agentDirs: string[];
+  /** Folders holding <skill>/SKILL.md. */
+  skillDirs: string[];
   squad?: SquadPlan;
   warnings: string[];
 }
@@ -264,11 +287,13 @@ export function readManifest(raw: string, where: string): PluginManifest {
       throw new Error(`${where}: author may only have name, email and url strings`);
   }
   let agentDirs = ["agents"];
+  let skillDirs = ["skills"];
   if (agentPlugins) {
     for (const k of Object.keys(m)) if (!MANIFEST_FIELDS.includes(k)) warnings.push(`ignored unknown manifest field "${k}"`);
     agentDirs = ["com.github.copilot/agents"];
-  } else if (m.agents !== undefined) {
-    agentDirs = [m.agents].flat().filter((d): d is string => typeof d === "string");
+  } else {
+    if (m.agents !== undefined) agentDirs = [m.agents].flat().filter((d): d is string => typeof d === "string");
+    if (m.skills !== undefined) skillDirs = [m.skills].flat().filter((d): d is string => typeof d === "string");
   }
 
   let squad: SquadPlan | undefined;
@@ -278,7 +303,7 @@ export function readManifest(raw: string, where: string): PluginManifest {
     const ours = (ext as Record<string, unknown>)[NAMESPACE] as { squad?: SquadPlan } | undefined;
     if (ours?.squad) squad = checkPlan(ours.squad, where);
   }
-  return { name: m.name, version: m.version as string | undefined, description: m.description as string | undefined, agentPlugins, agentDirs, squad, warnings };
+  return { name: m.name, version: m.version as string | undefined, description: m.description as string | undefined, agentPlugins, agentDirs, skillDirs, squad, warnings };
 }
 
 function checkPlan(plan: SquadPlan, where: string): SquadPlan {
@@ -318,29 +343,87 @@ export function pluginReader(entry: MarketplaceEntry, plugin: CatalogPlugin): Re
   throw new Error(`${plugin.name}: source type "${src.source}" is not supported here; use a path or a github source`);
 }
 
-/**
- * Reads a squad plugin: the manifest, its Copilot agents (cached under `cacheDir` so profiles load like
- * local ones), and the seating plan. Without a plan, every model-invocable agent takes a seat.
- */
-export async function readSquadPlugin(reader: Reader, id: string, cacheDir: string): Promise<{ squad: SquadConfig; warnings: string[]; skipped: string[] }> {
+type ScannedAgent = RepoAgent & { fm: Record<string, unknown>; text: string };
+type ScannedSkill = { name: string; description: string; text: string };
+
+/** Reads a plugin's manifest, its Copilot agents (the members) and its skills (shared by the team). Writes nothing. */
+async function scanPlugin(reader: Reader, id: string): Promise<{ manifest: PluginManifest; agents: ScannedAgent[]; skills: ScannedSkill[] }> {
   const raw = await reader.read("plugin.json");
   if (!raw) throw new Error(`${reader.label}: no plugin.json at the plugin root`);
   const manifest = readManifest(raw, id);
-
-  const agents: (RepoAgent & { fm: Record<string, unknown> })[] = [];
-  rmSync(cacheDir, { recursive: true, force: true });
-  mkdirSync(cacheDir, { recursive: true });
+  const agents: ScannedAgent[] = [];
   for (const dir of manifest.agentDirs) {
     for (const f of (await reader.list(dir)).filter((x) => x.type === "file" && x.name.endsWith(".agent.md")).slice(0, 20)) {
       const text = await reader.read(`${safePath(dir)}/${f.name}`);
       if (!text) continue;
       const fm = frontmatter(text);
-      const file = join(cacheDir, f.name);
-      writeFileSync(file, text);
-      agents.push({ name: f.name.replace(/\.agent\.md$/, ""), path: `${safePath(dir)}/${f.name}`, description: String(fm.description ?? ""), hidden: fm["disable-model-invocation"] === true, file, fm });
+      agents.push({ name: f.name.replace(/\.agent\.md$/, ""), path: `${safePath(dir)}/${f.name}`, description: String(fm.description ?? ""), hidden: fm["disable-model-invocation"] === true, file: "", fm, text });
     }
   }
-  if (!agents.length && !manifest.squad) throw new Error(`${id} has no Copilot agents in ${manifest.agentDirs.join(" or ")}, so it isn't a squad`);
+  const skills: ScannedSkill[] = [];
+  for (const dir of manifest.skillDirs) {
+    for (const d of (await reader.list(dir)).filter((x) => x.type === "dir" && /^[\w.-]+$/.test(x.name) && !/^\.+$/.test(x.name))) {
+      if (skills.length >= 8) break;
+      const text = await reader.read(`${safePath(dir)}/${d.name}/SKILL.md`);
+      if (!text) continue;
+      const fm = frontmatter(text);
+      skills.push({ name: String(fm.name ?? d.name), description: String(fm.description ?? ""), text });
+    }
+  }
+  return { manifest, agents, skills };
+}
+
+export interface PluginInspection {
+  id: string;
+  version?: string;
+  agentPlugins: boolean;
+  agents: { name: string; description: string; hidden: boolean }[];
+  skills: { name: string; description: string }[];
+  plan?: SquadPlan;
+  canSeat: boolean;
+  reason?: string;
+  warnings: string[];
+}
+
+/** What a plugin's team looks like (members and shared skills) and whether it can take seats. Read-only. */
+export async function inspectPlugin(id: string): Promise<PluginInspection> {
+  const { entry, plugin } = findPlugin(id, await listMarketplaces());
+  const full = `${plugin.name}@${entry.name}`;
+  const { manifest, agents, skills } = await scanPlugin(pluginReader(entry, plugin), full);
+  const canSeat = !!manifest.squad || agents.some((a) => !a.hidden);
+  return {
+    id: full,
+    version: manifest.version,
+    agentPlugins: manifest.agentPlugins,
+    agents: agents.map((a) => ({ name: a.name, description: a.description, hidden: a.hidden })),
+    skills: skills.map((s) => ({ name: s.name, description: s.description })),
+    plan: manifest.squad,
+    canSeat,
+    reason: canSeat ? undefined : agents.length ? "its agents can't be invoked by models" : skills.length ? "it has skills but no custom agents to seat" : "it has no custom agents",
+    warnings: manifest.warnings,
+  };
+}
+
+/**
+ * Reads a plugin as a team: the manifest, its Copilot agents as members (cached under `cacheDir` so profiles
+ * load like local ones), its skills as the team's shared skills, and the seating plan. Without a plan,
+ * every model-invocable agent takes a seat.
+ */
+export async function readSquadPlugin(reader: Reader, id: string, cacheDir: string): Promise<{ squad: SquadConfig; warnings: string[]; skipped: string[] }> {
+  const { manifest, agents, skills } = await scanPlugin(reader, id);
+  rmSync(cacheDir, { recursive: true, force: true });
+  mkdirSync(cacheDir, { recursive: true });
+  for (const a of agents) {
+    a.file = join(cacheDir, `${a.name}.agent.md`);
+    writeFileSync(a.file, a.text);
+  }
+  const skillFiles = skills.map((s, i) => {
+    const dir = join(cacheDir, "skills", `${i + 1}-${s.name.replace(/[^\w.-]+/g, "-")}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), s.text);
+    return relative(ROOT, join(dir, "SKILL.md")).replace(/\\/g, "/");
+  });
+  if (!agents.length && !manifest.squad) throw new Error(`${id} has no custom agents in ${manifest.agentDirs.join(" or ")}, so it has no members to seat`);
 
   const cfg = loadConfig();
   const taken = new Set<string>([cfg.mediator.nick.toLowerCase(), ...cfg.squads.product.team.map((m) => m.nick.toLowerCase())]);
@@ -373,6 +456,7 @@ export async function readSquadPlugin(reader: Reader, id: string, cacheDir: stri
       label: manifest.squad?.label ?? manifest.name,
       description: manifest.squad?.description ?? manifest.description,
       source: { plugin: id, version: manifest.version },
+      ...(skillFiles.length ? { skills: skillFiles } : {}),
       team,
     },
     warnings: manifest.warnings,
@@ -386,6 +470,16 @@ export async function installSquad(id: string): Promise<{ name: string; squad: S
   const full = `${plugin.name}@${entry.name}`;
   const cache = join(ROOT, ".roundtable", "plugins", entry.name, plugin.name);
   const r = await readSquadPlugin(pluginReader(entry, plugin), full, cache);
+  if (plugin.version) r.squad.source = { ...r.squad.source, catalogVersion: plugin.version };
   registerSquad(full, r.squad);
   return { name: full, ...r };
+}
+
+/** Removes an installed squad plugin and its cached personas. */
+export function uninstallSquad(id: string): boolean {
+  const [name, market] = id.split("@");
+  const ok = (s?: string) => !!s && /^[\w.-]+$/.test(s) && !/^\.+$/.test(s);
+  if (!ok(name) || !ok(market)) throw new Error(`not a plugin id: ${id}`);
+  rmSync(join(ROOT, ".roundtable", "plugins", market, name), { recursive: true, force: true });
+  return unregisterSquad(id);
 }

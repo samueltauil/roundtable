@@ -147,7 +147,7 @@ mediator.onMessage(async (e) => {
           if (!name.includes("@")) await table.useSquad(name);
           const s = loadConfig().squads[table.squad];
           void mediator.say(`Squad is now ${fmt.bold(s.label)}: ${s.team.map((m) => `${m.nick}${m.veto ? " (veto)" : ""}`).join(", ")}.`);
-          if (s.source?.plugin) void mediator.say(fmt.grey(`Agent Plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: personas from com.github.copilot/agents.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
+          if (s.source?.plugin) void mediator.say(fmt.grey(`Agent Plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
           else if (s.source?.repo) void mediator.say(fmt.grey(`Personas from ${s.source.repo}/${s.source.dir}${s.source.squadFile ? " arranged by .github/roundtable.json" : ""}.${skipped.length ? ` Skipped (not invocable by models): ${skipped.join(", ")}.` : ""}`));
         } catch (err) {
           void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
@@ -188,14 +188,18 @@ mediator.onMessage(async (e) => {
           void mediator.say(`Added marketplace ${fmt.bold(m.name)} with ${m.catalog.plugins.length} plugin${m.catalog.plugins.length === 1 ? "" : "s"}. Seat one with !squad <plugin>@${m.name}.`);
           return;
         }
-        if (sub === "remove" && more[0]) return void mediator.say(removeMarketplace(more[0]) ? `Removed marketplace ${more[0]}.` : `No marketplace named ${more[0]}.`);
+        if (sub === "remove" && more[0]) {
+          if (table.squad.endsWith(`@${more[0]}`)) return void mediator.say(`${e.nick}: the seated squad comes from ${more[0]}; switch squads first.`);
+          const r = removeMarketplace(more[0]);
+          return void mediator.say(r.removed ? `Removed marketplace ${more[0]}.${r.uninstalled.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}` : `No marketplace named ${more[0]}.`);
+        }
         const ms = await listMarketplaces();
         if (!ms.length) return void mediator.say("No marketplaces yet. Add one with !marketplace add owner/repo.");
         for (const m of ms) {
           void mediator.say(`${fmt.bold(m.name)} ${fmt.grey(`(${m.from.kind === "github" ? m.from.repo : "local folder"})`)}`, "notice");
-          for (const p of m.catalog.plugins.filter(isSquadPlugin)) void mediator.say(`  ${p.name}@${m.name}: ${p.description ?? ""}`, "notice");
+          for (const p of m.catalog.plugins) void mediator.say(`  ${p.name}@${m.name}${isSquadPlugin(p) ? fmt.green(" (squad)") : ""}: ${p.description ?? ""}`, "notice");
         }
-        void mediator.say("Seat a squad with !squad <plugin>@<marketplace>. Add more with !marketplace add owner/repo.");
+        void mediator.say("A plugin is a team: its custom agents take the seats and its skills are shared. Seat one with !squad <plugin>@<marketplace>.");
       } catch (err) {
         void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
       }

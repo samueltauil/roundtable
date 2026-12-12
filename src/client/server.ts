@@ -6,7 +6,7 @@ import { join } from "node:path";
 import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
-import { isSquadPlugin, listMarketplaces } from "../marketplace.ts";
+import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshMarketplace, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
 
 const cfg = loadConfig();
 const HTTP_PORT = Number(process.env.CLIENT_PORT ?? 8080);
@@ -138,6 +138,9 @@ async function followBoard(): Promise<never> {
 void followBoard();
 
 /* ---------- Squads and agents (see src/squads.ts) ---------- */
+const inspections = new Map<string, PluginInspection>();
+/** The seated squad, from the orchestrator's board stream (unknown while the orchestrator is offline). */
+const activeSquad = (): string | undefined => (board as { squad?: { name?: string } } | null)?.squad?.name;
 function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -155,7 +158,7 @@ function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
-async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+async function api(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams): Promise<void> {
   const json = (code: number, v: unknown): void => void res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(v));
   // These endpoints write files: accept only same-machine JSON requests (blocks cross-site forms and DNS rebinding).
   const host = (req.headers.host ?? "").replace(/:\d+$/, "");
@@ -168,15 +171,80 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     }
     if (req.method === "GET" && path === "/api/marketplace") {
       const ms = await listMarketplaces();
-      const installed = loadConfig().squads;
+      const squads = loadConfig().squads;
+      const active = activeSquad();
       return json(200, {
+        active,
         marketplaces: ms.map((m) => ({
           name: m.name,
           from: m.from.kind === "github" ? m.from.repo : "local",
+          kind: m.from.kind,
+          ref: m.from.kind === "github" ? m.from.ref : undefined,
           description: m.catalog.metadata?.description,
-          squads: m.catalog.plugins.filter(isSquadPlugin).map((p) => ({ id: `${p.name}@${m.name}`, name: p.name, description: p.description, version: p.version, installed: !!installed[`${p.name}@${m.name}`] })),
+          owner: m.catalog.owner?.name,
+          version: m.catalog.metadata?.version,
+          fetchedAt: m.fetchedAt,
+          pinned: isPinned(m),
+          plugins: m.catalog.plugins.map((p) => {
+            const id = `${p.name}@${m.name}`;
+            const sq = squads[id];
+            const seen = inspections.get(`${id}|${m.fetchedAt}`);
+            return {
+              id,
+              name: p.name,
+              description: p.description,
+              version: p.version,
+              category: p.category,
+              keywords: p.keywords ?? [],
+              squad: isSquadPlugin(p),
+              inspection: seen,
+              installed: sq
+                ? { version: sq.source?.version, label: sq.label, skills: (sq.skills ?? []).map((s) => s.split("/").at(-2)?.replace(/^\d+-/, "")), team: sq.team.map((t) => ({ nick: t.nick, role: t.role, veto: !!t.veto, duty: t.duty, short: t.short, color: t.color })) }
+                : null,
+              update: !!sq && !!p.version && (sq.source?.catalogVersion ?? sq.source?.version) !== p.version,
+            };
+          }),
         })),
       });
+    }
+    if (req.method === "GET" && path === "/api/plugins/inspect") {
+      const id = String(query.get("id") ?? "");
+      const entry = (await listMarketplaces()).find((m) => id.endsWith(`@${m.name}`));
+      const key = `${id}|${entry?.fetchedAt}`;
+      if (!inspections.has(key)) inspections.set(key, await inspectPlugin(id));
+      return json(200, inspections.get(key));
+    }
+    if (req.method === "POST" && path.startsWith("/api/marketplace/")) {
+      const b = await readJson(req);
+      const op = path.slice("/api/marketplace/".length);
+      if (op === "add") {
+        const m = await addMarketplace(String(b.source ?? ""));
+        return json(201, { name: m.name, plugins: m.catalog.plugins.length });
+      }
+      const name = String(b.name ?? "");
+      if (op === "refresh") {
+        const m = await refreshMarketplace(name);
+        return json(200, { name: m.name, plugins: m.catalog.plugins.length });
+      }
+      if (op === "remove") {
+        const m = (await listMarketplaces()).find((x) => x.name === name);
+        if (m && isPinned(m)) return json(409, { error: `${name} is listed in roundtable.config.json, so it comes back on every start; remove it there` });
+        if (activeSquad()?.endsWith(`@${name}`)) return json(409, { error: `the seated team comes from ${name}; switch teams first` });
+        return json(200, removeMarketplace(name));
+      }
+    }
+    if (req.method === "POST" && path.startsWith("/api/plugins/")) {
+      const b = await readJson(req);
+      const id = String(b.id ?? "");
+      const op = path.slice("/api/plugins/".length);
+      if (op === "install") {
+        const r = await installSquad(id);
+        return json(200, { name: r.name, team: r.squad.team.map((t) => t.nick), skills: r.squad.skills?.length ?? 0, warnings: r.warnings, skipped: r.skipped });
+      }
+      if (op === "uninstall") {
+        if (activeSquad() === id) return json(409, { error: "this team is seated; switch teams first" });
+        return json(200, { removed: uninstallSquad(id) });
+      }
     }
     if (req.method === "POST" && path === "/api/agents") return json(201, createAgent((await readJson(req)) as unknown as AgentSpec));
     if (req.method === "POST" && path === "/api/squads") {
@@ -191,7 +259,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
 
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
-  if (url.pathname.startsWith("/api/")) return void api(req, res, url.pathname);
+  if (url.pathname.startsWith("/api/")) return void api(req, res, url.pathname, url.searchParams);
   if (req.method === "GET" && url.pathname === "/") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(page());
