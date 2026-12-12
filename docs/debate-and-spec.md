@@ -7,14 +7,14 @@ How a debate runs, how the ledger decides, and how the decision becomes an OpenS
 Each bot is its own Copilot SDK session with its own persona, context and IRC connection, and it only sees what is said in the channel. Bots can't post free text directly: they call tools (`propose`, `support`, `object`, `concede`, `vote`, `say`, `pass`), and each call becomes an IRC line.
 
 1. **Opening.** Everyone answers at once and proposes up to two MVP items.
-2. **Debate rounds** (3 by default). Bots speak one at a time, and whoever is under the most pressure (objections to their items, mentions) goes first. After each round, seats [reflect](#reflection-during-the-debate) on new counter-arguments.
+2. **Debate rounds** (3 by default). Bots speak one at a time, and whoever is under the most pressure (objections to their items, mentions) goes first. Each turn sees what was said since its last one, and bots answer each other by nick (`reply_to`, shown on IRC as `QABot: ...`). An addressed bot speaks next; if it already spoke this round it gets one short extra turn to answer, so exchanges go back and forth without anyone talking forever. After each round, seats [reflect](#reflection-during-the-debate) on new counter-arguments.
 3. The debate ends early when nothing is contested, when a round changes nothing, or on `!stop`.
 4. **Vote.** Whatever is still contested goes to a vote: in, out or defer.
 5. **Decision.** MediatorBot posts the MVP, what was set aside, and how many minds changed, then picks an owner and first step for each accepted item.
 6. **Spec.** Owners turn the decision into a spec (see [below](#from-decision-to-spec)).
 7. **Retro.** Each seat may keep one [lesson](#lessons-across-debates) for its next debate.
 
-People are part of the room. Anything you type during a debate is heard by the squad, and naming a bot moves it up the speaking order. In one run a heckle ("our CEO insists on Slack") made PMBot propose a lightweight webhook that replaced a blocked integration.
+People are part of the room. Anything you type during a debate is heard by the squad. Name a bot (`QABot: what would make you drop that objection?`) and it answers you: next on the floor during a debate round, at the next pause between phases otherwise, and right away between debates. `all: ...` is answered by one seat. Answers go through the same tools and turn budgets, so chatter never bypasses the ledger. In one run a heckle ("our CEO insists on Slack") made PMBot propose a lightweight webhook that replaced a blocked integration.
 
 ## The ledger decides, not the model
 

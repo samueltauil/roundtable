@@ -9,7 +9,9 @@
 
 A squad of GitHub Copilot agents that sits in a real IRC channel, takes a real task or GitHub issue, **argues its way to an agreed MVP with owners**, then **writes it up as an OpenSpec change with Gherkin scenarios** for a person to approve. You can join the channel with any IRC client and interrupt them.
 
-![A live debate: the board tracks every idea while the squad argues in the channel](docs/images/debate.png)
+[![A real debate, sped up: the squad proposes, answers each other by nick, drops ideas, agrees an MVP and writes the spec](docs/images/demo.gif)](docs/images/demo.mp4)
+
+A real run on "Book meeting rooms from Slack with a /room command", 3 minutes 45 seconds of debate shown about 4.5× faster. [Watch the MP4](docs/images/demo.mp4) for a sharper version at 3× speed.
 
 ```text
 <MediatorBot> New task from cli/cli#15211: Add a gh command to apply PR review suggestions locally

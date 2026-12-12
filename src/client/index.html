@@ -398,6 +398,9 @@
   .msg.me { background: linear-gradient(90deg, var(--brand-bg), transparent 70%); }
   .msg.cont { padding-top: 0; }
   .msg.cont .av, .msg.cont .hd { visibility: hidden; height: 0; }
+  .msg .re { font: inherit; font-size: 12px; color: var(--dim); background: none; border: 0; padding: 0; margin-right: 6px; cursor: pointer; }
+  .msg .re:hover { color: var(--c); text-decoration: underline; }
+  .msg.hl { animation: flash 1.6s ease-out; }
   .tag { font-size: 11px; font-weight: 800; border-radius: 4px; padding: 1px 6px; margin-right: 4px; vertical-align: 1px; }
   .tag.propose { background: var(--blue-bg); color: #8db6ff; }
   .tag.support { background: var(--green-bg); color: var(--green); }
@@ -791,7 +794,7 @@ function ensureCurrent(closedName) {
   return true;
 }
 function renderLog() {
-  $("log").innerHTML = ""; lastNick = null; lastText = null;
+  $("log").innerHTML = ""; lastNick = null; lastText = null; lastBy.clear();
   for (const e of chanOf(curChannel()).events) addMsg(e);
   $("log").scrollTop = $("log").scrollHeight;
 }
@@ -1508,6 +1511,9 @@ function renderBoard() {
 // The bots split long lines themselves: every part but the last ends with " …" and every
 // part but the first starts with "… ". Only lines with that marker are joined back up.
 let lastText = null; // { nick, el }: where a continuation goes; el null means drop it (dividers)
+// Replies are IRC-native: "QABot: ..." addresses QABot. lastBy maps a nick to its latest message, to jump to it.
+const lastBy = new Map();
+let msgSeq = 0;
 function addMsg(e) {
   const log = $("log");
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -1556,8 +1562,13 @@ function addMsg(e) {
       el.className = "sys event"; el.innerHTML = `${ic("person")} ${esc(t)}`; lastNick = null;
       lastText = { nick: e.nick, el };
     } else {
-      const m = t.match(/^(PROPOSE|\+1|-1|BLOCK|CONCEDE|VOTE|HOLD|RETHINK)\s+(I\d+)\s*(.*)$/s);
-      const sp = !m && t.match(/^(SPEC|SCENARIO|EDGE CASE|QUESTION|UNCONFIRMED|GATE|LESSON)\s+(.*)$/s);
+      const ad = t.match(/^([A-Za-z_\[\]\\`^{}|][\w\[\]\\`^{}|-]*)[:,]\s+(.+)$/s);
+      const target = ad && base(ad[1]).toLowerCase();
+      const re = ad && target !== base(e.nick).toLowerCase() && (lastBy.has(target) || people[base(ad[1])]) ? { nick: ad[1], id: lastBy.get(target) } : null;
+      const said = re ? ad[2] : t;
+      const reply = re ? (re.id ? `<button class="re" data-jump="${re.id}" title="Show the message ${esc(re.nick)} sent">↩ replying to ${esc(re.nick)}</button>` : `<span class="re">↩ to ${esc(re.nick)}</span>`) : "";
+      const m = said.match(/^(PROPOSE|\+1|-1|BLOCK|CONCEDE|VOTE|HOLD|RETHINK)\s+(I\d+)\s*(.*)$/s);
+      const sp = !m && said.match(/^(SPEC|SCENARIO|EDGE CASE|QUESTION|UNCONFIRMED|GATE|LESSON)\s+(.*)$/s);
       let body;
       if (m) {
         const cls = { PROPOSE: "propose", "+1": "support", "-1": "object", BLOCK: "block", CONCEDE: "concede", VOTE: "vote", HOLD: "hold", RETHINK: "concede" }[m[1]];
@@ -1575,11 +1586,13 @@ function addMsg(e) {
         if (cls === "rec") rest = esc(sp[2].replace(/^I recommend\s*/, "")).replace(/NOT READY/, '<b style="color:var(--red)">NOT READY</b>').replace(/^READY TO BUILD/, '<b style="color:var(--green)">READY TO BUILD</b>');
         rest = rest.replace(/^(\d{3}-US\d+-AS\d+)/, '<span class="chip">$1</span>');
         body = `<span class="tag ${cls}">${label}</span><span class="gwt-inline">${chips(gwt(rest))}</span>`;
-      } else body = chips(linkify(esc(t)));
+      } else body = chips(linkify(esc(said)));
       const cont = lastNick === e.nick && e.kind !== "action";
       el.className = `msg ${e.nick === me ? "me" : ""} ${cont ? "cont" : ""}`;
       el.style.setProperty("--c", color(e.nick));
-      el.innerHTML = `${av(e.nick)}<div><div class="hd"><b>${esc(e.nick)}</b>${people[base(e.nick)]?.role ? `<span class="role">${esc(people[base(e.nick)].role)}</span>` : ""}<time>${time}</time></div><div class="tx">${e.kind === "action" ? `<i>${esc(e.nick)} ${body}</i>` : body}</div></div>`;
+      el.innerHTML = `${av(e.nick)}<div><div class="hd"><b>${esc(e.nick)}</b>${people[base(e.nick)]?.role ? `<span class="role">${esc(people[base(e.nick)].role)}</span>` : ""}<time>${time}</time></div><div class="tx">${reply}${e.kind === "action" ? `<i>${esc(e.nick)} ${body}</i>` : body}</div></div>`;
+      el.id = `msg-${++msgSeq}`;
+      lastBy.set(base(e.nick).toLowerCase(), el.id);
       lastNick = e.nick;
       const tx = el.querySelector(".tx");
       lastText = { nick: e.nick, el: tx.querySelector("i, .gwt-inline") ?? tx };
@@ -1720,7 +1733,11 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button");
   if (!t) return;
-  if (t.dataset.table) { tbl.pop = null; urlTable = null; switchTable(t.dataset.table); }
+  if (t.dataset.jump) {
+    const m = document.getElementById(t.dataset.jump);
+    if (m) { m.scrollIntoView({ block: "center", behavior: "smooth" }); m.classList.remove("hl"); void m.offsetWidth; m.classList.add("hl"); }
+  }
+  else if (t.dataset.table) { tbl.pop = null; urlTable = null; switchTable(t.dataset.table); }
   else if (t.dataset.tableNew !== undefined) { tbl.pop = tbl.pop === "new" ? null : "new"; tbl.error = ""; tbl.focus = true; renderTables(); }
   else if (t.dataset.tableClose) { tbl.pop = `close:${t.dataset.tableClose}`; renderTables(); }
   else if (t.dataset.tableCancel !== undefined) { tbl.pop = null; tbl.error = ""; renderTables(); }

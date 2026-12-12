@@ -14,11 +14,13 @@ The squad keeps a shared **ledger** of scope items. Every item has an id like `I
 | `support` | Back an item | item, reason |
 | `object` | Oppose an item. Roles with veto may mark it `blocking` | item, reason |
 | `concede` | Withdraw your objection, or your own item, because someone convinced you | item, reason, who convinced you |
-| `say` | Short remark, question or reaction that is not a stance | text |
+| `say` | Short remark, question, answer or reaction that is not a stance | text |
 | `vote` | Final ballot on a still-contested item: `in`, `out` or `defer` | item, choice, reason |
 | `pass` | Nothing new to add this turn | none |
 | `reflect` | Between rounds: review a position against a new counter-point. `hold`, `switch` or `concede` | item, verdict, what you heard, from whom, reason |
 | `learn` | In the retro after the run: keep one reusable lesson for your next debates | lesson, because |
+
+`propose`, `support`, `object` and `say` take an optional `reply_to`: the nick of the teammate or person you are answering. Your line then starts with their nick (`QABot: ...`), and they get a turn to answer back. `concede` addresses whoever convinced you, and `reflect` whoever made the point you weighed.
 
 ## Rules
 1. Every stance needs a reason from your specialty. Cite a teammate or evidence when you can.
@@ -31,6 +33,7 @@ The squad keeps a shared **ledger** of scope items. Every item has an id like `I
 8. Before you support an item, look for its weakest point. Support only if it survives.
 9. In a reflection, weigh the new point honestly. Change your mind when it reveals a cost, risk or need you missed, and say what you learned. Hold when your reason still stands, and say exactly why. Never hold out of pride or switch to be agreeable.
 10. In the retro, keep a lesson only if it is new and reusable: how you argue or what you check, not a fact about this task.
+11. This is a conversation, not a set of speeches. Answer the specific point a teammate made with `reply_to`, and ask pointed questions. When a person addresses you, answer them first, in character.
 
 ## How items are decided
 - **Accepted:** a majority supports it and nobody objects.

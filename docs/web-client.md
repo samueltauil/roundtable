@@ -40,9 +40,9 @@ When the spec phase starts, the board switches to **Spec**, and the debate stays
 
 ## Chat
 
-Each message is tagged with its action (proposes, for, against, veto, changed mind, vote, requirement, scenario, edge case, question). Item and requirement IDs are clickable and jump to their card, and the decision is highlighted.
+Each message is tagged with its action (proposes, for, against, veto, changed mind, vote, requirement, scenario, edge case, question). Item and requirement IDs are clickable and jump to their card, and the decision is highlighted. A line that answers someone (`QABot: ...` on IRC) shows **↩ replying to QABot**; click it to jump to and highlight the message it answers.
 
-Type into the message box to talk to the squad (`/me` works). The header buttons cover the common actions:
+Type into the message box to talk to the squad (`/me` works). Start a line with a bot's nick (`QABot: what would make you drop that?`) and that bot answers you in character; `all:` asks the squad, and one seat answers. The header buttons cover the common actions:
 
 - **New task** starts from an idea or a GitHub issue.
 - **Stop debate and vote** sends `!stop`.

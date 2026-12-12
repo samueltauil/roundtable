@@ -3,6 +3,8 @@ export interface Line {
   nick: string;
   text: string;
   kind: "agent" | "mediator" | "human" | "system";
+  /** Who the line answers, when it was addressed to someone ("QABot: ..."). */
+  to?: string;
 }
 
 const stripFormatting = (s: string) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d\x1f]/g, "");
@@ -13,8 +15,8 @@ export class Transcript {
   private readonly cursors = new Map<string, number>();
   private readonly listeners: ((l: Line) => void)[] = [];
 
-  add(nick: string, text: string, kind: Line["kind"]): Line {
-    const line = { ts: new Date().toISOString(), nick, text: stripFormatting(text), kind };
+  add(nick: string, text: string, kind: Line["kind"], to?: string): Line {
+    const line: Line = { ts: new Date().toISOString(), nick, text: stripFormatting(text), kind, ...(to ? { to } : {}) };
     this.lines.push(line);
     for (const fn of this.listeners) fn(line);
     return line;

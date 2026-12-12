@@ -386,6 +386,7 @@ async function handle(entry: Entry, e: MessageEvent): Promise<void> {
     default:
       if (table.running) table.humanSaid(e.nick, text);
       else if (TEAM_REQUEST.test(text)) return designSquad(entry, text, e.nick);
+      else if (!text.startsWith("!")) table.humanSaid(e.nick, text);
   }
 }
 

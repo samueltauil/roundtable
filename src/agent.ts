@@ -7,8 +7,9 @@ import type { Item, Ledger, LedgerResult, Status, VoteChoice } from "./ledger.ts
 import type { Lesson, LessonBook } from "./lessons.ts";
 import type { SpecDraft, SpecResult } from "./spec.ts";
 import type { Transcript } from "./transcript.ts";
+import { resolveNick } from "./dialogue.ts";
 
-export type Phase = "opening" | "debate" | "reflect" | "vote" | "commit" | "spec" | "review" | "retro";
+export type Phase = "opening" | "debate" | "reply" | "reflect" | "vote" | "commit" | "spec" | "review" | "retro";
 type Session = Awaited<ReturnType<CopilotClient["createSession"]>>;
 
 /** Collapses whitespace and trims to `n` chars, preferring to cut at a sentence boundary. */
@@ -91,11 +92,11 @@ export class TeamAgent {
   }
 
   private budget(kind: "action" | "proposal"): string | undefined {
-    const caps: Partial<Record<Phase, number>> = { spec: 5, review: 5, reflect: 3, retro: 1 };
+    const caps: Partial<Record<Phase, number>> = { spec: 5, review: 5, reflect: 3, retro: 1, reply: 2 };
     const max = caps[this.state.phase] ?? this.cfg.debate.actionsPerTurn;
     if (this.state.actions >= max) return `Turn budget of ${max} actions used. Stop calling tools now.`;
     if (kind === "proposal") {
-      const maxProposals = this.state.phase === "opening" ? 2 : 1;
+      const maxProposals = this.state.phase === "opening" ? 2 : this.state.phase === "reply" ? 0 : 1;
       if (this.state.proposals >= maxProposals) return `You may propose at most ${maxProposals} item(s) this turn.`;
     }
     return undefined;
@@ -106,6 +107,7 @@ export class TeamAgent {
     const byPhase: Record<Phase, string[]> = {
       opening: ["say", "propose", "support", "object", "concede", "pass"],
       debate: ["say", "propose", "support", "object", "concede", "pass"],
+      reply: ["say", "support", "object", "concede", "pass"],
       reflect: ["reflect", "pass"],
       vote: ["vote", "say", "pass"],
       commit: ["say", "pass"],
@@ -116,13 +118,22 @@ export class TeamAgent {
     return byPhase[this.state.phase].includes(tool) ? undefined : `${tool} is not allowed in the ${this.state.phase} phase`;
   }
 
-  private post(text: string, transcript: Transcript): void {
+  /** Posts a line; addressed lines start with "Nick: ", which IRC clients highlight for that nick. */
+  private post(text: string, transcript: Transcript, to?: string): void {
     if (!this.session) return; // stopped: the table closed
-    transcript.add(this.nick, text, "agent");
-    void this.bot.say(text);
+    const line = to ? `${to}: ${text}` : text;
+    transcript.add(this.nick, line, "agent", to);
+    void this.bot.say(line);
   }
 
-  private apply(ledger: Ledger, transcript: Transcript, tool: string, render: (item: Item) => string, act: () => LedgerResult): string {
+  /** The teammate or person a reply_to names, if they are at the table or spoke in the channel. */
+  private addressee(raw: unknown, transcript: Transcript): string | undefined {
+    const known = [...this.cfg.team.map((m) => m.nick), this.cfg.mediator.nick, ...transcript.lines.filter((l) => l.kind === "human").map((l) => l.nick)];
+    const to = resolveNick(raw, known);
+    return to === this.nick ? undefined : to;
+  }
+
+  private apply(ledger: Ledger, transcript: Transcript, tool: string, render: (item: Item) => string, act: () => LedgerResult, to?: unknown): string {
     const denied = this.allowed(tool) ?? this.budget(tool === "propose" ? "proposal" : "action");
     if (denied) return `REJECTED: ${denied}`;
     const before = new Map([...ledger.items.values()].map((i) => [i.id, i.status]));
@@ -130,7 +141,7 @@ export class TeamAgent {
     if (!r.ok) return `REJECTED: ${r.error}`;
     this.state.actions++;
     if (tool === "propose") this.state.proposals++;
-    this.post(render(r.item), transcript);
+    this.post(render(r.item), transcript, this.addressee(to, transcript));
     for (const item of ledger.items.values()) {
       const from = before.get(item.id);
       if (from && from !== item.status) this.onStatusChange(item, from, this.nick);
@@ -155,6 +166,10 @@ export class TeamAgent {
     const me = this.nick;
     const itemParam = { type: "string", description: "Ledger item id, e.g. I2" };
     const reasonParam = { type: "string", description: "One short sentence from your specialty" };
+    const replyParam = {
+      type: "string",
+      description: "Optional nick of the teammate or person whose point you are answering; your line is addressed to them ('QABot: ...')",
+    };
     const scenarioProps = {
       name: { type: "string", description: "Short behavior name, e.g. 'Stale save is refused'" },
       given: { type: "string", description: "Concrete starting state with fictional example data" },
@@ -247,14 +262,14 @@ export class TeamAgent {
         },
       }),
       defineTool("say", {
-        description: "Say one short line in the channel (a question, reaction or remark that is not a stance).",
-        parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+        description: "Say one short line in the channel (a question, answer, reaction or remark that is not a stance). Use reply_to to answer someone.",
+        parameters: { type: "object", properties: { text: { type: "string" }, reply_to: replyParam }, required: ["text"] },
         skipPermission: true,
-        handler: ({ text }: { text: string }) => {
+        handler: ({ text, reply_to }: { text: string; reply_to?: string }) => {
           const denied = this.allowed("say") ?? this.budget("action");
           if (denied) return `REJECTED: ${denied}`;
           this.state.actions++;
-          this.post(clamp(text), transcript);
+          this.post(clamp(text), transcript, this.addressee(reply_to, transcript));
           return "OK";
         },
       }),
@@ -266,11 +281,12 @@ export class TeamAgent {
             title: { type: "string", description: "Short scope item title, at most 8 words" },
             reason: reasonParam,
             replaces: { type: "string", description: "Optional id of the item this replaces" },
+            reply_to: replyParam,
           },
           required: ["title", "reason"],
         },
         skipPermission: true,
-        handler: ({ title, reason, replaces }: { title: string; reason: string; replaces?: string }) =>
+        handler: ({ title, reason, replaces, reply_to }: { title: string; reason: string; replaces?: string; reply_to?: string }) =>
           this.apply(
             ledger,
             transcript,
@@ -278,32 +294,39 @@ export class TeamAgent {
             (i) =>
               `${fmt.blue("PROPOSE")} ${fmt.bold(i.id)} "${i.title}"${i.replaces ? ` ${fmt.grey(`(instead of ${i.replaces})`)}` : ""}: ${clamp(reason)}`,
             () => ledger.propose(me, clamp(title, 80), clamp(reason), replaces || undefined),
+            reply_to,
           ),
       }),
       defineTool("support", {
         description: "Back a ledger item with a new reason.",
-        parameters: { type: "object", properties: { item: itemParam, reason: reasonParam }, required: ["item", "reason"] },
+        parameters: { type: "object", properties: { item: itemParam, reason: reasonParam, reply_to: replyParam }, required: ["item", "reason"] },
         skipPermission: true,
-        handler: ({ item, reason }: { item: string; reason: string }) =>
-          this.apply(ledger, transcript, "support", (i) => `${fmt.green("+1")} ${fmt.bold(i.id)}: ${clamp(reason)}`, () =>
-            ledger.support(me, item, clamp(reason)),
+        handler: ({ item, reason, reply_to }: { item: string; reason: string; reply_to?: string }) =>
+          this.apply(
+            ledger,
+            transcript,
+            "support",
+            (i) => `${fmt.green("+1")} ${fmt.bold(i.id)}: ${clamp(reason)}`,
+            () => ledger.support(me, item, clamp(reason)),
+            reply_to,
           ),
       }),
       defineTool("object", {
         description: "Oppose a ledger item with a new reason. Veto holders may set blocking=true.",
         parameters: {
           type: "object",
-          properties: { item: itemParam, reason: reasonParam, blocking: { type: "boolean", description: "Veto holders only" } },
+          properties: { item: itemParam, reason: reasonParam, blocking: { type: "boolean", description: "Veto holders only" }, reply_to: replyParam },
           required: ["item", "reason"],
         },
         skipPermission: true,
-        handler: ({ item, reason, blocking }: { item: string; reason: string; blocking?: boolean }) =>
+        handler: ({ item, reason, blocking, reply_to }: { item: string; reason: string; blocking?: boolean; reply_to?: string }) =>
           this.apply(
             ledger,
             transcript,
             "object",
             (i) => `${blocking ? fmt.red("BLOCK") : fmt.red("-1")} ${fmt.bold(i.id)}: ${clamp(reason)}`,
             () => ledger.object(me, item, clamp(reason), Boolean(blocking)),
+            reply_to,
           ),
       }),
       defineTool("concede", {
@@ -319,8 +342,10 @@ export class TeamAgent {
             ledger,
             transcript,
             "concede",
-            (i) => `${fmt.orange("CONCEDE")} ${fmt.bold(i.id)}${convinced_by ? ` (fair point, ${clamp(convinced_by, 30)})` : ""}: ${clamp(reason)}`,
+            (i) =>
+              `${fmt.orange("CONCEDE")} ${fmt.bold(i.id)}${this.addressee(convinced_by, transcript) ? " (fair point)" : convinced_by ? ` (fair point, ${clamp(convinced_by, 30)})` : ""}: ${clamp(reason)}`,
             () => ledger.concede(me, item, clamp(reason)),
+            convinced_by,
           ),
       }),
       defineTool("vote", {
@@ -360,16 +385,18 @@ export class TeamAgent {
           const learned = { text: clamp(heard, 200), from: from ? clamp(from, 30) : undefined };
           const credit = `${fmt.grey(`(weighed ${learned.from ? `${learned.from}'s point` : "the point"}: ${learned.text})`)}`;
           if (verdict === "hold")
-            return this.apply(ledger, transcript, "reflect", (i) => `${fmt.grey("HOLD")} ${fmt.bold(i.id)}: ${clamp(reason)} ${credit}`, () => ledger.hold(me, item, clamp(reason), learned));
+            return this.apply(ledger, transcript, "reflect", (i) => `${fmt.grey("HOLD")} ${fmt.bold(i.id)}: ${clamp(reason)} ${credit}`, () => ledger.hold(me, item, clamp(reason), learned), learned.from);
           if (verdict === "concede")
             return this.apply(ledger, transcript, "reflect", (i) => `${fmt.orange("RETHINK")} ${fmt.bold(i.id)} ${fmt.bold("CONCEDE")}: ${clamp(reason)} ${credit}`, () =>
               ledger.concede(me, item, clamp(reason), learned),
+              learned.from,
             );
           const pos = ledger.items.get(item.trim().toUpperCase())?.positions.get(me);
           if (!pos) return `REJECTED: you have no stance on ${item} to switch; use hold or concede`;
           const to = pos.stance === "support" ? "object" : "support";
           return this.apply(ledger, transcript, "reflect", (i) => `${fmt.orange("RETHINK")} ${fmt.bold(i.id)} ${fmt.bold(to === "support" ? "FOR" : "AGAINST")}: ${clamp(reason)} ${credit}`, () =>
             to === "support" ? ledger.support(me, item, clamp(reason), learned) : ledger.object(me, item, clamp(reason), false, learned),
+            learned.from,
           );
         },
       }),

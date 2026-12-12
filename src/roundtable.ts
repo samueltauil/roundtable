@@ -10,6 +10,7 @@ import { LessonBook, type Lesson } from "./lessons.ts";
 import { mediate, type Assignment } from "./mediator.ts";
 import { SpecDraft, type GateValue, type SpecState } from "./spec.ts";
 import { designSquad, type SquadDesign } from "./squad-designer.ts";
+import { Floor, mentioned, toSquad, type Ask } from "./dialogue.ts";
 import { Transcript, type Line } from "./transcript.ts";
 import type { Task } from "./task.ts";
 import { MAIN_TABLE } from "./tables.ts";
@@ -137,6 +138,12 @@ export class Roundtable {
   private reflecting = false;
   private stopRequested = false;
   private readonly mentions = new Map<string, number>();
+  /** The current debate round's speaking order, while one runs. */
+  private floor?: Floor;
+  /** People's questions to seats that wait for the next point where the seat can answer. */
+  private readonly asks = new Map<string, Ask>();
+  private squadPick = 0;
+  private idleAnswers: Promise<void> = Promise.resolve();
   private readonly sinks: ((l: Line) => void)[] = [];
   private readonly stateListeners: ((s: BoardState) => void)[] = [];
   /** Set once the table is closed; nothing new starts here after that. */
@@ -170,6 +177,8 @@ export class Roundtable {
     const busy = this.current;
     await Promise.all(this.agents.map((a) => a.stop()));
     if (busy) await Promise.race([busy.catch(() => undefined), sleep(15000)]);
+    await Promise.race([this.idleAnswers, sleep(15000)]);
+    await Promise.all(this.agents.map((a) => a.stop()));
   }
 
   private checkOpen(): void {
@@ -400,12 +409,23 @@ export class Roundtable {
     this.emit();
   }
 
-  /** Human chat during a run is fed to the agents; @mentions move that agent up the speaking order. */
+  /**
+   * Human chat is fed to the agents. A seat named in it ("QABot: why?") answers soon: next on the floor during
+   * a debate round, at the next pause between phases otherwise, and right away between runs. A line addressed
+   * to the squad ("all: ...") is answered by one seat, taking turns.
+   */
   humanSaid(nick: string, text: string): void {
-    this.transcript.add(nick, text.slice(0, 300), "human");
-    for (const a of this.agents) {
-      if (new RegExp(`\\b${a.nick}\\b`, "i").test(text)) this.mentions.set(a.nick, (this.mentions.get(a.nick) ?? 0) + 2);
+    if (this.closed || this.phase === "design") return;
+    const line = this.transcript.add(nick, text.slice(0, 300), "human");
+    const nicks = this.agents.map((a) => a.nick);
+    let to = mentioned(text, nicks).slice(0, 2);
+    if (!to.length && toSquad(text) && nicks.length) to = [nicks[this.squadPick++ % nicks.length]];
+    for (const n of to) {
+      this.mentions.set(n, (this.mentions.get(n) ?? 0) + 2);
+      const ask = { from: nick, text: line.text, human: true };
+      if (!this.floor?.address(n, ask)) this.asks.set(n, ask);
     }
+    if (to.length && !this.running) this.answerWhenIdle();
   }
 
   /** Subscribe to every channel line of every run (used for the console log). */
@@ -445,8 +465,68 @@ export class Roundtable {
   private async turn(agent: TeamAgent, phase: Phase, instructions: string): Promise<number> {
     if (this.closed) return 0;
     const news = Transcript.render(this.transcript.since(agent.nick));
-    const prompt = `${instructions}\n\nNew in the channel since your last turn:\n${news}\n\nLedger:\n${this.ledger!.snapshot()}`;
-    return agent.turn(phase, prompt);
+    const prompt = `${instructions}\n\nNew in the channel since your last turn (answer people by nick with reply_to; lines starting "${agent.nick}:" are addressed to you):\n${news}\n\nLedger:\n${this.ledger!.snapshot()}`;
+    const mark = this.transcript.lines.length;
+    const n = await agent.turn(phase, prompt);
+    // A seat that is answered gets to answer back: on the floor during a round, earlier in the next one otherwise.
+    for (const l of this.transcript.lines.slice(mark)) {
+      if (l.nick !== agent.nick || !l.to || !this.agents.some((a) => a.nick === l.to)) continue;
+      if (!this.floor?.address(l.to, { from: l.nick, text: l.text })) this.mentions.set(l.to, (this.mentions.get(l.to) ?? 0) + 1);
+    }
+    return n;
+  }
+
+  private static askText(ask: Ask, closed: boolean): string {
+    const who = ask.human ? `${ask.from} (a person in the channel)` : ask.from;
+    return `${who} addressed you: "${ask.text}"\nAnswer ${ask.from} directly first, in character, with reply_to=${ask.from}. ${
+      closed ? "The debate is closed, so answer with say." : "Use say for an answer, or support, object or concede if they changed or confirmed your stance."
+    } Do not repeat earlier arguments.`;
+  }
+
+  /** A short turn for a seat to answer someone, outside its regular turn. */
+  private reply(agent: TeamAgent, ask: Ask): Promise<number> {
+    const closed = this.ledger?.closed ?? true;
+    return this.turn(agent, "reply", `${Roundtable.askText(ask, closed)} At most 2 actions, then stop.`);
+  }
+
+  /** Answers people's pending questions between phases, one seat at a time. */
+  private async answerHumans(): Promise<void> {
+    for (const [nick, ask] of [...this.asks]) {
+      if (this.closed) return;
+      this.asks.delete(nick);
+      const agent = this.agents.find((a) => a.nick === nick);
+      if (agent) await this.reply(agent, ask);
+    }
+  }
+
+  /** Between runs a seat has no session, so it opens one just to answer, then leaves. */
+  private answerWhenIdle(): void {
+    this.idleAnswers = this.idleAnswers
+      .then(async () => {
+        for (const [nick, ask] of [...this.asks]) {
+          if (this.running || this.closed) return;
+          this.asks.delete(nick);
+          const agent = this.agents.find((a) => a.nick === nick);
+          if (!agent) continue;
+          const ledger =
+            this.ledger ??
+            new Ledger({ members: this.cfg.team.map((m) => m.nick), vetoHolders: this.cfg.team.filter((m) => m.veto).map((m) => m.nick), maxItems: this.cfg.debate.maxItems });
+          const context = this.task ? `The squad last debated: ${this.task.title}.${this.summary ? ` Decision: ${this.summary}` : ""}` : "No debate has run at this table yet.";
+          try {
+            await agent.start(this.client, ledger, this.transcript);
+            if (this.running || this.closed) continue;
+            await agent.turn(
+              "reply",
+              `${context}\n\n${Roundtable.askText(ask, true)} One short say, then stop.\n\nRecent channel:\n${Transcript.render(this.transcript.lines.slice(-15))}${
+                this.ledger ? `\n\nLedger:\n${this.ledger.snapshot()}` : ""
+              }`,
+            );
+          } finally {
+            await agent.stop();
+          }
+        }
+      })
+      .catch((err) => console.error(`[${this.table.name}] answering failed: ${(err as Error).message}`));
   }
 
   run(task: Task): Promise<RunResult> {
@@ -459,6 +539,9 @@ export class Roundtable {
     await this.useSquad();
     this.running = true;
     this.stopRequested = false;
+    await this.idleAnswers;
+    this.asks.clear();
+    this.mentions.clear();
     this.transcript = new Transcript();
     for (const fn of this.sinks) this.transcript.onLine(fn);
     const cfg = this.cfg;
@@ -506,6 +589,7 @@ export class Roundtable {
           ),
         ),
       );
+      await this.answerHumans();
 
       // Debate: sequential, highest pressure first
       for (let round = 2; round <= cfg.debate.maxRounds + 1 && !this.stopRequested; round++) {
@@ -522,18 +606,31 @@ export class Roundtable {
           `${fmt.bold(`Debate round ${round - 1}/${cfg.debate.maxRounds}.`)} Contested: ${contested.map((i) => `${i.id} "${i.title}"`).join(", ")}. Floor: ${order.map((a) => a.nick).join(" > ")}`,
         );
         const before = ledger.revision;
-        for (const agent of order) {
-          if (this.stopRequested) break;
-          await this.turn(
-            agent,
-            "debate",
-            `Debate round ${round - 1} of ${cfg.debate.maxRounds}. Contested items: ${ledger
-              .contested()
-              .map((i) => i.id)
-              .join(", ") || "none"}. React to teammates by nick: support, object, concede when convinced, or propose a smaller alternative with replaces. Do not repeat arguments. If you have nothing new, call pass.`,
-          );
+        // Addressed seats answer in the same round (see Floor), so exchanges go back and forth.
+        const floor = new Floor(order.map((a) => a.nick));
+        for (const [nick, ask] of [...this.asks]) if (floor.address(nick, ask)) this.asks.delete(nick);
+        this.floor = floor;
+        try {
+          for (let t = floor.next(); t && !this.stopRequested && !this.closed; t = floor.next()) {
+            const agent = this.agents.find((a) => a.nick === t!.nick)!;
+            if (t.extra && t.ask) {
+              await this.reply(agent, t.ask);
+              continue;
+            }
+            await this.turn(
+              agent,
+              "debate",
+              `${t.ask ? `${Roundtable.askText(t.ask, false)}\n\n` : ""}Debate round ${round - 1} of ${cfg.debate.maxRounds}. Contested items: ${ledger
+                .contested()
+                .map((i) => i.id)
+                .join(", ") || "none"}. This is a conversation: answer the teammate whose point you are responding to by nick with reply_to, and ask them a pointed question if you need one answered. Support, object, concede when convinced, or propose a smaller alternative with replaces. Do not repeat arguments. If you have nothing new, call pass.`,
+            );
+          }
+        } finally {
+          this.floor = undefined;
         }
         if (!this.stopRequested) await this.reflect(round - 1);
+        await this.answerHumans();
         if (ledger.revision === before) {
           this.announce("Arguments are repeating and nobody is moving. Calling the vote.");
           break;
@@ -554,6 +651,7 @@ export class Roundtable {
         );
       }
       ledger.close();
+      await this.answerHumans();
       this.emit();
 
       // Decision
@@ -579,7 +677,9 @@ export class Roundtable {
 
       // Retro: each seat may keep one lesson for its next debate
       this.checkOpen();
+      await this.answerHumans();
       if (this.learning) await this.retro(ledger);
+      await this.answerHumans();
 
       this.setTopic(this.spec ? "Waiting for the Ready to build gate" : "Done", "done");
       const recordPath = this.writeRecord(task, ledger, assignments, summary, dir);
@@ -596,6 +696,7 @@ export class Roundtable {
     } finally {
       await Promise.all(this.agents.map((a) => a.stop()));
       this.running = false;
+      if (this.asks.size) this.answerWhenIdle();
     }
   }
 
