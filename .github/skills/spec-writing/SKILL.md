@@ -1,6 +1,6 @@
 ---
 name: spec-writing
-description: How the roundtable squad turns an agreed MVP into an OpenSpec change with Given/When/Then scenarios and a Ready to build recommendation. Use after the decision, when owners draft requirements and QABot and ReviewBot review them.
+description: How the roundtable squad turns an agreed MVP into an OpenSpec change with Given/When/Then scenarios and a Ready to build recommendation. Use after the decision, when owners draft requirements and the edge-case and readiness reviewers review them.
 ---
 
 # Spec writing (OpenSpec and Gherkin)
@@ -13,11 +13,11 @@ AI drafts; humans decide. You write the spec, but only a person opens the Ready 
 - Stay inside what the squad agreed. Do not add scope the debate dropped; those are non-goals.
 - Never invent numbers, limits or capabilities nobody stated. If the rule depends on one, keep the scenario generic and let ReviewBot raise it.
 
-## QABot: call `edge_case` on the requirements most likely to fail
+## QABot (edge-case reviewer): call `edge_case` on the requirements most likely to fail
 - Cover what nobody planned for: empty input, duplicates, conflicts, permissions, timeouts and partial failure.
 - One behavior per scenario, with the same GIVEN/WHEN/THEN rules.
 
-## ReviewBot: question, then recommend
+## ReviewBot (readiness reviewer): question, then recommend
 - Call `question` for each material open question, or `kind: capability` for each assumed field, API, queue or data source, and name who can confirm it.
 - Call `recommend` once. Unconfirmed material capabilities or unanswered questions mean **not ready**; name the blockers. A clear "not ready" with named blockers is a useful answer, not a failure.
 

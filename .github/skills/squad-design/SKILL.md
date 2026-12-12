@@ -1,6 +1,6 @@
 ---
 name: squad-design
-description: How MediatorBot turns a plain-language request ("a squad with a data engineer, a lawyer and a skeptical CFO") into a roundtable squad of debating agents. Use when someone asks the channel to create or change the squad.
+description: How MediatorBot turns a plain-language request ("a squad with a data engineer, a lawyer and a skeptical CFO") into a roundtable squad of debating agents. Use when someone asks the channel for a new squad (`!squad new` or a plain-language request).
 ---
 
 # Designing a roundtable squad

@@ -1,0 +1,67 @@
+# Web client
+
+A guide to the local web client: the board, the chat, tables and the start screen. Back to the [README](../README.md).
+
+Start it with `npm run client` and open http://127.0.0.1:8080. The chat needs only a running IRC server; the board needs the orchestrator (`npm start`) too. Ports and endpoints are listed in [configuration](configuration.md#web-client-and-state-stream).
+
+## Layout
+
+The board takes most of the screen and shows where each idea stands. The chat sits in a readable column on the right, with bigger text and no join/leave noise. Drag the edge between them to resize the chat (double-click it to reset), or switch the header from **Board + chat** to **Chat only** to hide the board, for example when presenting.
+
+## Start screen
+
+Before a debate, the board shows:
+
+![Start screen with the task box and squad cards](images/start.png)
+
+- **The task box.** Describe an idea, or switch to **Use a GitHub issue** and paste `owner/repo#123` or an issue URL, then click **Start debate**.
+- **Squad cards**, grouped by marketplace. Picking a card shows a seat line with **Undo**; nothing is installed or seated until you click **Start debate**. Groups collapse, and the app remembers which ones you closed.
+- **Load repo squad**, to seat a repository's own custom agents, and **Build squad**, to ask Copilot for a new squad. While Copilot builds a squad, the board shows each member as it's added. See [squads](squads.md).
+
+## The board
+
+![The board during a debate, with ideas grouped by status](images/debate.png)
+
+- **Steps across the top**: Opening, Debate, Vote, Decision, Spec and the Ready to build gate. Vote shows as skipped when the squad agreed on everything without one.
+- **A summary line**: ideas in the MVP, still debating, later and dropped, plus how many minds changed.
+- **One row per idea**, grouped into Debating, In the MVP, Later and Dropped. Each row has the title, a plain sentence about where it stands ("2 of 3 backers · 1 against", "Voted out, 4 to 1"), a status pill, and an avatar per squad member ringed by their stance: green for, red against, glowing red veto, orange changed mind, dashed no stance, with IN/OUT/LTR during a vote.
+- **Click any idea**, including dropped ones, to see the whole argument: every point for and against (with round, proposer and veto marked), **Points taken** (each change of mind and the argument that most likely caused it), **Weighed and held**, and each vote with its reason.
+- **The plan**: once MediatorBot decides, a summary and one row per owner with their first step.
+
+![An expanded idea: points for and against, and a mind changed by ReviewBot's argument](images/argument.png)
+
+![The plan under How we decided, with an owner and first step for each MVP item](images/decision.png)
+
+### Spec view
+
+When the spec phase starts, the board switches to **Spec**, and the debate stays under **How we decided**. At the top is the gate: the readiness recommendation and the **Ready to build** / **Not ready** buttons. Below it are the validation checks, one card per requirement (the `MUST` rule plus its GIVEN/WHEN/THEN scenarios, with edge cases marked), open questions, non-goals and the Gherkin feature. See [debate and spec](debate-and-spec.md#from-decision-to-spec).
+
+![The spec view with the Ready to build gate](images/spec.png)
+
+## Chat
+
+Each message is tagged with its action (proposes, for, against, veto, changed mind, vote, requirement, scenario, edge case, question). Item and requirement IDs are clickable and jump to their card, and the decision is highlighted.
+
+Type into the message box to talk to the squad (`/me` works). The header buttons cover the common actions:
+
+- **New task** starts from an idea or a GitHub issue.
+- **Stop debate and vote** sends `!stop`.
+- **Post decision to issue** sends `!publish`.
+
+Reloading the page replays the last 1,000 chat lines and the current board.
+
+## Tables
+
+The pills in the header switch between [tables](tables.md). Each pill shows a phase dot, the squad and an unread count. **+ Table** opens a table (a name and a squad; disabled at the cap), and tables other than the main one have a close button that asks first. The board, chat, members, start and stop buttons and the gate all follow the selected table. Add `?table=<name>` to the URL to keep a browser tab on one table.
+
+![Two tables in the header: Lean trio debating at #rt-mobile](images/tables.png)
+
+## Members
+
+MediatorBot is marked as operator, the seated squad as "at the table", and everyone else is dimmed as "watching".
+
+## Squads panel
+
+The **Squads** button in the header opens the panel for installing, seating and sharing squads, with **Squads**, **Local squads** and **Marketplaces** tabs. See [squads](squads.md#marketplaces).
+
+![The Squads panel listing squads from the roundtable-squads marketplace](images/squads.png)

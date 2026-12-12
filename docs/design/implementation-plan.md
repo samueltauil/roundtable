@@ -1,8 +1,10 @@
-# roundtable — Implementation Plan
+# roundtable implementation plan
+
+> Historical: the implementation plan written while building roundtable. Kept for history; it may differ from what was built. For current behavior, see the [README](../../README.md).
 
 > A Copilot engineering squad that argues back, decides, and ships real code to GitHub.
 
-Source vision: [`plan.md`](./plan.md). This document critiques that vision, maps it onto
+Source vision: [`original-plan.md`](original-plan.md). This document critiques that vision, maps it onto
 reusable GitHub Copilot primitives, and lays out a buildable, demo-safe implementation.
 
 ## Revision 2 (current direction, implemented)
@@ -13,7 +15,7 @@ Decisions after review:
 - **Input:** `!task <idea>` or `!issue owner/repo#N` from any IRC client (or `npm start -- --issue ...`).
 - **Output:** a decision record (MVP, owners, deferred items, who changed their mind) plus an OpenSpec change and Gherkin feature waiting at a human Ready to build gate, optionally posted back to the issue with `!publish`.
 
-What was built (see the root [`README.md`](../README.md)):
+What was built (see the root [`README.md`](../../README.md)):
 
 | Plan section | Status |
 |---|---|

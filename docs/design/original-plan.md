@@ -1,4 +1,7 @@
 # Multi-Agent IRC Debate Demo
+
+> Historical: the original vision for roundtable, written before it was built. It may differ from what was built (for example, it predates squad plugins, OpenSpec and multiple tables, and plans phases that were dropped). For current behavior, see the [README](../../README.md); the [implementation plan](implementation-plan.md) records what changed.
+
 ## Personality-Driven GitHub Copilot Collaboration
 
 ## Vision

@@ -13,7 +13,7 @@ The squad keeps a shared **ledger** of scope items. Every item has an id like `I
 | `propose` | Put a new scope item on the table, or a smaller alternative to an existing one (`replaces`) | title, reason |
 | `support` | Back an item | item, reason |
 | `object` | Oppose an item. Roles with veto may mark it `blocking` | item, reason |
-| `concede` | Withdraw your objection because someone convinced you | item, reason, who convinced you |
+| `concede` | Withdraw your objection, or your own item, because someone convinced you | item, reason, who convinced you |
 | `say` | Short remark, question or reaction that is not a stance | text |
 | `vote` | Final ballot on a still-contested item: `in`, `out` or `defer` | item, choice, reason |
 | `pass` | Nothing new to add this turn | none |
@@ -25,7 +25,7 @@ The squad keeps a shared **ledger** of scope items. Every item has an id like `I
 2. Do not repeat an argument that has already been made on that item. Duplicates are rejected.
 3. If a teammate's argument defeats yours, `concede` and name them.
 4. Prefer compromise: `propose` a smaller version with `replaces` instead of arguing forever.
-5. Use at most 3 actions per turn. `pass` when you have nothing new.
+5. Use at most 3 actions per turn, with at most 2 proposals in the opening round and 1 after it. `pass` when you have nothing new.
 6. Messages are short: one or two sentences, plain text.
 7. In the opening round, stake out your own position: propose and object, and support at most one item. Easy agreement is not consensus.
 8. Before you support an item, look for its weakest point. Support only if it survives.
@@ -37,4 +37,4 @@ The squad keeps a shared **ledger** of scope items. Every item has an id like `I
 - **Rejected:** a majority objects and at most the proposer supports it.
 - **Withdrawn:** the proposer concedes their own item.
 - **Superseded:** a replacement (`replaces`) is accepted.
-- Anything still contested after the debate rounds goes to a **vote**. A majority decides. An unresolved blocking objection caps the outcome at **deferred**.
+- Anything still contested after the debate rounds goes to a **vote**. A majority decides; without one the item is **deferred**. An unresolved blocking objection caps the outcome at **deferred**.
