@@ -38,7 +38,7 @@
   .ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Header */
-  header { display: grid; grid-template-columns: auto minmax(0, auto) minmax(160px, 1fr) auto; align-items: center; gap: 20px; padding: 12px 22px; background: linear-gradient(180deg, #0f131b, var(--panel)); border-bottom: 1px solid var(--border); position: relative; }
+  header { display: grid; grid-template-columns: auto auto minmax(120px, 1fr) auto; align-items: center; gap: 20px; padding: 12px 22px; background: linear-gradient(180deg, #0f131b, var(--panel)); border-bottom: 1px solid var(--border); position: relative; }
   header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--border-strong); }
   .brand img { width: 142px; height: auto; display: block; margin-left: -5px; }
   .task { min-width: 0; padding-left: 18px; border-left: 1px solid var(--border); }
@@ -46,7 +46,7 @@
   .task .title { font-size: 16.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .task a { color: var(--blue); font-size: 13px; text-decoration: none; margin-left: 8px; font-weight: 500; }
   /* Table switcher: one pill per open table (a table is an IRC channel) */
-  .tables { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: min(34vw, 560px); }
+  .tables { position: relative; display: flex; align-items: center; gap: 6px; min-width: 210px; max-width: min(34vw, 560px); }
   .tbl-list { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
   .tbl-list.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .tbl-list.more.end { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
@@ -60,6 +60,13 @@
 .tbl:not(.on) .tbl-go .sq { display: none; }
 @media (max-width: 1500px) { .tbl-go .sq, .tbl-add .t { display: none; } .tbl-go { padding: 4px 9px; } .tbl-add { padding: 4px 8px; } }
   .tbl.on .tbl-go .sq { color: var(--muted); }
+  /* Narrow: the switcher gets its own thin full-width strip under the header instead of being squeezed */
+  @media (max-width: 1100px) {
+    header { grid-template-columns: auto minmax(120px, 1fr) auto; row-gap: 10px; }
+    .tables { grid-row: 2; grid-column: 1 / -1; min-width: 0; max-width: none; margin: 0 -22px -12px; padding: 6px 20px; border-top: 1px solid var(--border); background: rgba(0,0,0,.14); }
+    .task { border-left: 0; padding-left: 0; }
+    .tbl.on .tbl-go .sq, .tbl-add .t { display: inline; }
+  }
   .tbl-x { display: grid; place-items: center; width: 20px; height: 20px; margin: 0 5px 0 -6px; border: 0; border-radius: 50%; background: none; color: var(--dim); padding: 0; }
   .tbl-x:hover { background: var(--red-bg); color: #ffb3ad; }
   .tbl-x .ic { width: 12px; height: 12px; }
@@ -115,7 +122,7 @@
   body.chat-only .chat { border-left: 0; }
   body.chat-only .log, body.chat-only .chat-foot, body.chat-only .chat-head { width: 100%; max-width: 980px; margin: 0 auto; }
   .seg { display: inline-flex; background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
-  .seg button { background: none; border: 0; padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .seg button { white-space: nowrap; background: none; border: 0; padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
   .seg button.on { background: var(--seg-on); color: var(--text); }
 
   /* Stepper (compact) */
@@ -354,8 +361,6 @@
   .hero { max-width: 1600px; margin: 28px auto 40px; background: radial-gradient(120% 80% at 0% 0%, rgba(255,181,71,.07), transparent 50%), radial-gradient(100% 80% at 100% 0%, rgba(139,124,255,.08), transparent 55%), var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 30px 32px; box-shadow: var(--shadow); }
   .hero h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.025em; }
   .hero p { color: var(--muted); margin: 0 0 18px; }
-  .squad-options { margin-top: 20px; border-top: 1px solid var(--border); }
-  .squad-options > summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
   .tabs { display: inline-flex; background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
   .tabs button { background: none; border: 0; padding: 6px 14px; border-radius: 8px; color: var(--muted); font-weight: 600; }
   .tabs button.on { background: var(--seg-on); color: var(--text); }
@@ -533,6 +538,7 @@
     body { height: auto; min-height: 100%; overflow: auto; }
     header { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 10px 14px; }
     .head-right { grid-column: 1 / -1; flex-wrap: wrap; gap: 6px; }
+    .tables { grid-row: 3; margin: 0 -14px -10px; padding: 6px 12px; }
     .task { margin-right: 42px; }
     .head-right .repo-link { position: absolute; top: 8px; right: 12px; }
     .layout { grid-template-columns: minmax(0, 1fr); }
@@ -550,6 +556,7 @@
     .tabs button { flex: 1; padding-inline: 8px; }
     .head-right button, .head-right .repo-link, .tabs button, .start-row button { min-height: 44px; }
     .pm-tabs { flex-wrap: wrap; }
+    .tbl.on .tbl-go .sq, .tbl-add .t { display: none; }
     .dr-tools .row { flex-wrap: wrap; }
   }
 </style>
@@ -1420,14 +1427,12 @@ function hero(s) {
     <form class="start-row" id="start"><input id="start-input" required placeholder="${isIssue ? "owner/repo#123 or issue URL" : "What should we build?"}" aria-label="${isIssue ? "GitHub issue" : "Task idea"}"><button class="btn primary" type="submit">${ic("bolt")} Start debate</button></form>
     ${pickNote(s)}
     <div class="examples">Try: ${(isIssue ? ["cli/cli#15211"] : ["Build a habit tracker app", "A lunch poll for the office", "Book meeting rooms"]).map((e) => `<button data-example="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-    <details class="squad-options" id="squad-options"><summary>Choose or create a squad</summary>
     <h3 id="squad-picks">${ic("table")} Installed squads</h3>
     ${squadCards(s)}
     <h3>${ic("store")} Marketplace squads</h3>
     ${marketCards()}
     <h3>${ic("spark")} Or ask Copilot for a new squad</h3>
     <form class="team-ask" id="team-ask"><input id="team-input" placeholder="a data engineer, a privacy lawyer and a skeptical CFO who demands numbers" aria-label="Describe a squad"><button class="btn" type="submit">Build squad</button></form>
-    </details>
   </div>`;
 }
 
@@ -1457,15 +1462,11 @@ function renderBoard() {
   $("task").innerHTML = `<div class="label">${label}</div><div class="title">${s.phase === "design" ? esc(s.design?.request ?? "") : s.task ? esc(s.task.title) : "Waiting for a task"}${s.task?.url ? `<a href="${esc(s.task.url)}" target="_blank" rel="noopener">${esc(s.task.ref)} ↗</a>` : ""}</div>`;
   if (s.phase === "design" && s.design) { board.innerHTML = designCard(s.design, true); return; }
   if (!s.task || s.phase === "idle" || showHero) {
-    const optionsOpen = $("squad-options")?.open ?? false;
-    const summaryFocused = document.activeElement?.matches("#squad-options > summary");
     const drafts = [...board.querySelectorAll("input[id]")].map(input => ({
       id: input.id, value: input.value,
       selection: input === document.activeElement ? [input.selectionStart, input.selectionEnd, input.selectionDirection] : null,
     }));
     board.innerHTML = hero(s);
-    $("squad-options").open = optionsOpen;
-    if (summaryFocused) $("squad-options").firstElementChild.focus({ preventScroll: true });
     for (const { id, value, selection } of drafts) {
       const input = $(id);
       if (!input) continue;
@@ -1735,7 +1736,7 @@ document.addEventListener("click", (ev) => {
     renderBoard();
   } else if (t.dataset.squad || t.dataset.plugin) { pickSquad(t.dataset.squad || t.dataset.plugin); }
   else if (t.dataset.unpick !== undefined) { chosenSquad = null; renderBoard(); }
-  else if (t.dataset.gotoSquads !== undefined) { const o = $("squad-options"); if (o) o.open = true; $("squad-picks")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  else if (t.dataset.gotoSquads !== undefined) $("squad-picks")?.scrollIntoView({ behavior: "smooth", block: "start" });
   else if (t.dataset.pmOpen) openPlugins(["markets", "local"].includes(t.dataset.pmOpen) ? t.dataset.pmOpen : "plugins");
   else if (t.dataset.item) {
     if (view === "spec") { view = "debate"; }
