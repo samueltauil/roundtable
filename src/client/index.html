@@ -327,7 +327,8 @@
   .squad-card:hover { transform: translateY(-1px); }
   .squad-card:hover { border-color: var(--muted); }
   .squad-card.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand), 0 8px 24px -12px rgba(255,181,71,.45); }
-  .squad-card .sl { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .squad-card .sl { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .squad-card .sl .mtag { flex: none; white-space: nowrap; margin-top: 1px; line-height: 16px; }
   .squad-card .sd { font-size: 12px; color: var(--muted); line-height: 1.35; }
   .squad-card .avs { display: flex; gap: 3px; }
   .squad-card .sl .pn { display: inline-flex; align-items: center; gap: 6px; }
