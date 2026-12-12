@@ -1,8 +1,9 @@
-// Squads live in roundtable.config.json and agents are ordinary .github/agents/*.agent.md profiles,
-// so a team created here (by a person or by Copilot) also works in Copilot CLI and the plugin.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+// Teams come from marketplaces; agents are ordinary .github/agents/*.agent.md profiles, so a persona
+// created here (by a person or by Copilot) also works in Copilot CLI and the plugin.
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_PATH, ROOT, loadConfig, readMarkdown, type MemberConfig, type SquadConfig } from "./config.ts";
+import { ROOT, loadConfig, readMarkdown, type MemberConfig } from "./config.ts";
+import { registerSquad } from "./repo-squad.ts";
 
 export const AGENTS_DIR = join(ROOT, ".github", "agents");
 const PALETTE = ["#f778ba", "#58a6ff", "#d2a8ff", "#ffa657", "#7ee787", "#ff7b72", "#79c0ff", "#e3b341", "#56d4dd", "#db61a2"];
@@ -51,7 +52,8 @@ export function agentName(nick: string): string {
 export function listAgents(): AgentInfo[] {
   const cfg = loadConfig();
   const known = new Map<string, MemberConfig>();
-  for (const s of Object.values(cfg.squads)) for (const m of s.team) known.set(m.agent, m);
+  for (const s of Object.values(cfg.squads)) for (const m of s.team) if (!m.profile) known.set(m.agent, m);
+  for (const m of cfg.personas) known.set(m.agent, m);
   return readdirSync(AGENTS_DIR)
     .filter((f) => f.endsWith(".agent.md"))
     .map((f) => f.replace(/\.agent\.md$/, ""))
@@ -117,7 +119,7 @@ export function squadName(label: string): string {
   return line(label, 40).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-/** Saves (creates or replaces) a squad in roundtable.config.json and returns its name. */
+/** Saves (creates or replaces) a designed team next to the installed ones and returns its name. */
 export function saveSquad(name: string, label: string, description: string | undefined, team: SquadMemberSpec[]): string {
   name = squadName(name);
   if (!name) throw new Error("the squad needs a name");
@@ -147,8 +149,6 @@ export function saveSquad(name: string, label: string, description: string | und
       color: a.color ?? freeColor(),
     };
   });
-  const raw = JSON.parse(readFileSync(CONFIG_PATH, "utf8").replace(/^\uFEFF/, "")) as { squads?: Record<string, SquadConfig> };
-  raw.squads = { ...(raw.squads ?? {}), [name]: { label: line(label, 40) || name, ...(description ? { description: line(description, 240) } : {}), team: members } };
-  writeFileSync(CONFIG_PATH, JSON.stringify(raw, null, 2) + "\n");
+  registerSquad(name, { label: line(label, 40) || name, ...(description ? { description: line(description, 240) } : {}), team: members });
   return name;
 }

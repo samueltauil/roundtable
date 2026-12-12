@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import YAML from "yaml";
-import { ROOT, REPO_SQUADS_PATH, loadConfig, type MemberConfig, type SquadConfig } from "./config.ts";
+import { ROOT, REPO_SQUADS_PATH, loadConfig, persona, type MemberConfig, type SquadConfig } from "./config.ts";
 
 const run = promisify(execFile);
 const AGENT_DIRS = [".github/agents", "agents"];
@@ -106,8 +106,8 @@ export async function loadRepoSquad(repo: string, pick?: string[]): Promise<{ na
 
   const squadText = await ghFile(repo, ".github/roundtable.json");
   const squadFile = squadText ? (JSON.parse(squadText) as RepoSquadFile) : undefined;
-  const builtin = loadConfig().squads.product.team;
-  const taken = new Set<string>([loadConfig().mediator.nick.toLowerCase(), ...builtin.map((m) => m.nick.toLowerCase())]);
+  const cfg = loadConfig();
+  const taken = new Set<string>([cfg.mediator.nick.toLowerCase(), ...cfg.personas.map((m) => m.nick.toLowerCase())]);
   const skipped: string[] = [];
   const color = (i: number) => PALETTE[i % PALETTE.length];
   const fromRepo = (a: RepoAgent, i: number, opts: Partial<MemberConfig> = {}): MemberConfig => {
@@ -163,12 +163,12 @@ export function planTeam(
   seat: (a: RepoAgent, i: number, entry: PlanEntry) => MemberConfig,
   where: string,
 ): MemberConfig[] {
-  const builtin = loadConfig().squads.product.team;
+  const cfg = loadConfig();
   const team = plan.team.map((t, i) => {
     const a = agents.find((x) => x.name === t.agent || x.path.endsWith(`/${t.agent}.agent.md`));
     if (a) return seat(a as RepoAgent, i, t);
-    const b = builtin.find((m) => m.agent === t.agent);
-    if (!b) throw new Error(`${where}: unknown agent ${t.agent}`);
+    const b = persona(cfg, t.agent);
+    if (!b) throw new Error(`${where}: unknown agent ${t.agent} (not in the package, and not a built-in persona)`);
     return { ...b, ...(t.veto !== undefined ? { veto: t.veto } : {}), ...(t.duty ? { duty: t.duty } : {}), ...(t.brief ? { brief: t.brief } : {}) };
   });
   const nicks = team.map((m) => m.nick.toLowerCase());
@@ -179,9 +179,13 @@ export function planTeam(
 
 /** No plan: keep a voice for user value, at least three seats so a majority means something, and at most two vetoes. */
 export function autoTeam(team: MemberConfig[]): MemberConfig[] {
-  const builtin = loadConfig().squads.product.team;
-  if (!team.some((m) => /product/i.test(m.role))) team.push(builtin.find((m) => m.agent === "pm-bot")!);
-  for (const fill of ["api-bot", "qa-bot"]) if (team.length < 3) team.push(builtin.find((m) => m.agent === fill)!);
+  const cfg = loadConfig();
+  const fill = (agent: string) => {
+    const p = persona(cfg, agent);
+    if (p && !team.some((m) => m.nick === p.nick)) team.push(p);
+  };
+  if (!team.some((m) => /product/i.test(m.role))) fill("pm-bot");
+  for (const a of ["api-bot", "qa-bot"]) if (team.length < 3) fill(a);
   let vetoes = 0;
   for (const m of team) if (m.veto && ++vetoes > 2) m.veto = false;
   return team;

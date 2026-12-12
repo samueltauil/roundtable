@@ -61,15 +61,22 @@ flowchart LR
 
 ## Squads: pick a team, or ask Copilot to build one
 
-The debating team is a **squad**, defined in `roundtable.config.json`. Three ship with the repo:
+The debating team is a **squad**. Teams aren't stored in this repo: they are plugins in a marketplace, and the default one is [samueltauil/roundtable-squads](https://github.com/samueltauil/roundtable-squads). On first start Roundtable installs `product-squad` from it and seats it. The marketplace has eight teams:
 
-| Squad | Members | What changes |
+| Team | Members | What changes |
 |---|---|---|
-| `product` (default) | PMBot, APIBot, UIBot, QABot, ReviewBot | The classic five; QABot and ReviewBot hold vetoes |
-| `secure` | PMBot, APIBot, SecBot, QABot, ReviewBot | SecBot replaces UIBot and can veto data exposure and auth problems |
-| `lean` | PMBot, APIBot, ReviewBot | Faster debates: 2 of 3 is a majority |
+| `product-squad` (default) | PMBot, APIBot, UIBot, QABot, ReviewBot | The classic five; QABot and ReviewBot hold vetoes |
+| `secure-launch` | PMBot, APIBot, SecBot, QABot, ReviewBot | SecBot replaces UIBot and holds a veto with ReviewBot, for data exposure and auth problems |
+| `lean-trio` | PMBot, APIBot, ReviewBot | Faster debates: 2 of 3 is a majority |
+| `fintech-launch` | GrowthBot, LedgerBot, ComplianceBot, APIBot | Money movement, reconciliation and regulators |
+| `oss-maintainers` | NewcomerBot, DocsBot, QABot, MaintainerBot | Open source maintainer burden versus contributor experience |
+| `platform-reliability` | PMBot, PlatformBot, FinOpsBot, SREBot | SLOs, safe rollouts and cloud cost; shares the `slo-rollout` skill |
+| `ai-feature-review` | PMBot, MLBot, EvalBot, SafetyBot | Evaluations before launch; shares the `ai-eval-plan` skill |
+| `data-privacy` | PMBot, DataBot, AnalystBot, PrivacyBot | Collect less, keep it shorter; shares the `privacy-by-design` skill |
 
-Switch with `!squad <name>`, or by picking a squad card on the web client's start screen.
+Switch with `!squad <name>` (for example `!squad lean-trio`), or pick a card on the web client's start screen. If the marketplace can't be reached on first start (offline, or `gh` isn't signed in), Roundtable seats a built-in starter trio (PMBot, APIBot, ReviewBot) so the demo still runs.
+
+The built-in personas (PMBot, APIBot, UIBot, QABot, ReviewBot, SecBot) live in [`.github/agents`](.github/agents) and are listed under `personas` in `roundtable.config.json`. Any team can seat them by name, so a plugin only needs to ship the agents that are new.
 
 **Copilot can design a new squad from a sentence.** Say what you want in the channel, for example:
 
@@ -113,54 +120,45 @@ To control the table, add `.github/roundtable.json` to the repository. Each entr
 
 The `gh` token must be able to read the repository; organizations that enforce SAML SSO need an authorized token. Long profiles are trimmed to 6,000 characters in the system prompt.
 
-### Teams as Agent Plugins
+### Teams as plugins, from a marketplace
 
-A plugin is a team. Its Copilot custom agents are the members who take the seats, and its skills are the team's shared skills: every member gets them in its prompt and is asked to apply them and cite them by name. Teams are packaged as [Agent Plugins](https://agent-plugins.org) and shared through a plugin marketplace, so a team is picked like any other Copilot plugin, and the same package also installs in Copilot CLI with `copilot plugin marketplace add samueltauil/roundtable`.
+A plugin is a team. Its Copilot custom agents are the members who take the seats, and its skills are the team's shared skills: every member gets them in its prompt and is asked to apply them and cite them by name. Teams are shared through a Copilot plugin marketplace, so the same package also installs in Copilot CLI with `copilot plugin marketplace add samueltauil/roundtable-squads`.
 
 ```text
-squads/fintech-launch/
-  plugin.json                          Agent Plugins 1.0 manifest
-  com.github.copilot/agents/
-    compliance-bot.agent.md            Copilot custom agents: the members
-    ledger-bot.agent.md
-    growth-bot.agent.md
-  skills/<name>/SKILL.md               optional skills the whole team shares
+plugins/platform-reliability/
+  plugin.json                Copilot CLI plugin manifest (official schema)
+  roundtable.json            seating plan: nicks, vetoes, duties, briefs (optional)
+  agents/
+    pm-bot.agent.md          Copilot custom agents: the members
+    sre-bot.agent.md
+    platform-bot.agent.md
+    finops-bot.agent.md
+  skills/slo-rollout/SKILL.md   a skill the whole team shares
 ```
 
-Older Copilot plugins work too: Roundtable reads `agents/` and `skills/` (or the folders named in the manifest's `agents` and `skills` fields). For example, `sdlc-agents` from [samueltauil/copilot-plugins](https://github.com/samueltauil/copilot-plugins) seats its architect, developer, orchestrator, planner and tester, and all of them share its `sdlc-conventions` skill.
-
-The seating plan sits in the manifest's `extensions`, under Roundtable's own namespace, so other clients ignore it:
+The seating plan sits in its own file because the Copilot CLI manifest schema is closed, and other clients simply ignore it:
 
 ```json
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "fintech-launch",
-  "version": "1.0.0",
-  "extensions": {
-    "io.github.samueltauil.roundtable": {
-      "squad": {
-        "label": "Fintech launch council",
-        "team": [
-          { "agent": "growth-bot" },
-          { "agent": "ledger-bot", "duty": "edge-cases" },
-          { "agent": "compliance-bot", "veto": true, "duty": "readiness" },
-          { "agent": "api-bot", "brief": "Keep the money path boring: hosted providers, idempotent webhooks, one source of truth." }
-        ]
-      }
-    }
-  }
+  "label": "Platform and reliability board",
+  "team": [
+    { "agent": "pm-bot", "nick": "PMBot" },
+    { "agent": "platform-bot", "nick": "PlatformBot", "duty": "edge-cases" },
+    { "agent": "finops-bot", "nick": "FinOpsBot" },
+    { "agent": "sre-bot", "nick": "SREBot", "veto": true, "duty": "readiness" }
+  ]
 }
 ```
 
-Each seat names a plugin agent by file name, or a built-in persona such as `api-bot`. A team has 2 to 7 seats and at most two vetoes. A plugin without a plan still works: every agent takes a seat, review, security or compliance agents get the veto, and PMBot joins if no one speaks for the product. A plugin with skills but no agents has nobody to seat, so it can't be a team.
+Each seat names a plugin agent by file name, or a built-in persona such as `api-bot`. A team has 2 to 7 seats and at most two vetoes. A plugin without a plan still works: every agent takes a seat, review, security or compliance agents get the veto, and PMBot joins if no one speaks for the product. A plugin with skills but no agents has nobody to seat, so it can't be a team. [Agent Plugins](https://agent-plugins.org) 1.0 packages work too, with the plan in the manifest's `extensions["io.github.samueltauil.roundtable"].squad`, and so do other Copilot plugins: `sdlc-agents` from [samueltauil/copilot-plugins](https://github.com/samueltauil/copilot-plugins) seats its architect, developer, orchestrator, planner and tester, and all of them share its `sdlc-conventions` skill.
 
-A marketplace is the `.github/plugin/marketplace.json` catalog that Copilot CLI uses. This repository ships one, `roundtable-squads`, with two example teams. Entries with `"category": "squad"` (or the keyword `roundtable-squad`) are marked as squads, but any plugin with custom agents can take the table.
+A marketplace is the `.github/plugin/marketplace.json` catalog that Copilot CLI uses. `roundtable-squads` is pinned in `roundtable.config.json` (`marketplaces`), and you can add as many others as you like. Entries with `"category": "squad"` (or the keyword `roundtable-squad`) are marked as squads, but any plugin with custom agents can take the table. To publish a team of your own, see [contributing a team](https://github.com/samueltauil/roundtable-squads/blob/main/docs/contributing-a-team.md); its CI validates both the manifest and the seating plan.
 
 **Manage plugins in the web client.** The **Plugins** button in the header (or **Manage plugins** on the start screen) opens a panel where you can:
 
 - add a marketplace (`owner/repo`, `owner/repo#ref` or a local folder), refresh its catalog, or remove it along with the teams installed from it;
 - see every plugin as a team: how many agents and skills it has, each member's description and the shared skills, or why it can't be seated;
-- install, update (when the catalog has a newer version), seat or uninstall a team. The seated team is highlighted and can't be uninstalled, and a marketplace listed in `roundtable.config.json` is pinned.
+- install, update (when the catalog has a newer version), seat or uninstall a team. The seated team is highlighted and can't be uninstalled, and a pinned marketplace can't be removed.
 
 The same works in the channel:
 
@@ -168,10 +166,10 @@ The same works in the channel:
 !marketplace                                  list every plugin in every marketplace
 !marketplace add octo-org/teams               add a marketplace from GitHub (or a local folder)
 !marketplace remove octo-org-teams            remove it and uninstall its teams
-!squad fintech-launch@roundtable-squads       install a team and seat it
+!squad data-privacy@roundtable-squads         install a team and seat it
 ```
 
-Plugin paths are checked so they cannot leave the package, manifests are validated against the Agent Plugins 1.0 rules (unknown fields are reported and ignored), and agents and skills are cached under `.roundtable/plugins/`. Shared skills are trimmed (1,500 characters each, 5,000 in total) so they can't crowd out the persona. Both example manifests validate against the official schema.
+Plugin paths are checked so they cannot leave the package, manifests and plans are validated (unknown fields are reported and ignored), and agents and skills are cached under `.roundtable/plugins/`, with installed teams listed in `.roundtable/squads.json` (git-ignored). Shared skills are trimmed (1,500 characters each, 5,000 in total) so they can't crowd out the persona.
 
 ### Agents that reflect and learn
 
@@ -277,7 +275,7 @@ You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge
 | `!task <idea>` | Debate a free-text task |
 | `!issue owner/repo#123` | Debate a real GitHub issue (title, body, labels, recent comments) |
 | `!status` | Show the ledger |
-| `!squad [name]` | List squads, or switch the team for the next task |
+| `!squad [name]` | List installed teams, or switch the team for the next task (a marketplace plugin name installs it first) |
 | `!squad owner/repo [a,b]` | Load a repository's own Copilot agents as the squad |
 | `!squad plugin@marketplace` | Install a team packaged as an Agent Plugin (its agents and shared skills) and seat it |
 | `!marketplace [add <src>&#124;remove <name>]` | List plugins, or add or remove a marketplace (owner/repo, owner/repo#ref, or a folder) |
@@ -319,7 +317,7 @@ Use a server and channel you control. Six bots posting quickly can trip flood li
 | `ROUNDTABLE_MODEL` | runtime default | Model for all agents. A persona can override it with `model:` in its `.agent.md` |
 | `ROUNDTABLE_MAX_ROUNDS` | `3` | Debate rounds after the opening |
 | `ROUNDTABLE_TYPING` | `1` | Set `0` to drop the human-like typing delay |
-| `ROUNDTABLE_SQUAD` | `squad` in the config | Squad to start with |
+| `ROUNDTABLE_SQUAD` | `squad` in the config (`product-squad@roundtable-squads`) | Team to start with, for example `lean-trio@roundtable-squads` (installed on first use) |
 | `ROUNDTABLE_REFLECT` | `1` | Set `0` to skip the reflection turns between debate rounds |
 | `ROUNDTABLE_LEARN` | `1` | Set `0` to skip the retro and stop loading or keeping lessons |
 

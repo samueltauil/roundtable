@@ -887,7 +887,9 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && pm.ope
 function squadCards(s) {
   if (!catalog) return `<div class="thinking">Loading squads</div>`;
   const active = chosenSquad ?? s?.squad?.name ?? catalog.defaultSquad;
-  return `<div class="squads">${Object.entries(catalog.squads).map(([name, sq]) => {
+  const installed = Object.entries(catalog.squads);
+  if (!installed.length) return `<div class="thinking">Installing the default team from the marketplace</div>`;
+  return `<div class="squads">${installed.map(([name, sq]) => {
     const n = sq.team.length;
     return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag">${Math.floor(n / 2) + 1} of ${n}</span></span><span class="avs">${sq.team.map((m) => av(m.nick)).join("")}</span><span class="sd">${sq.source?.plugin ? `<span class="mtag new">${ic("plugin")} ${esc(sq.source.plugin)}</span> ` : sq.source?.repo ? `<span class="mtag new">${ic("repo")} ${esc(sq.source.repo)}</span> ` : ""}${esc(sq.description ?? sq.team.map((m) => m.nick).join(", "))}</span></button>`;
   }).join("")}</div>
@@ -919,9 +921,9 @@ function hero(s) {
     <div class="tabs" role="tablist"><button data-tab="task" class="${isIssue ? "" : "on"}">Describe an idea</button><button data-tab="issue" class="${isIssue ? "on" : ""}">Use a GitHub issue</button></div>
     <form class="start-row" id="start"><input id="start-input" placeholder="${isIssue ? "owner/repo#123 or issue URL" : "What should we build?"}" aria-label="Task"><button class="btn primary" type="submit">${ic("bolt")} Start debate</button></form>
     <div class="examples">Try: ${(isIssue ? ["cli/cli#15211"] : ["Build a habit tracker app", "A team lunch poll for the office", "Book meeting rooms"]).map((e) => `<button data-example="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-    <h3>${ic("table")} Who's at the table</h3>
+    <h3>${ic("table")} Installed teams</h3>
     ${squadCards(s)}
-    <h3>${ic("store")} Teams from a marketplace <span class="h3note">Agent Plugins: custom agents take the seats, skills are shared</span></h3>
+    <h3>${ic("store")} Teams in your marketplaces <span class="h3note">each plugin is a team: its custom agents take the seats, its skills are shared</span></h3>
     ${marketCards()}
     <h3>${ic("spark")} Or ask Copilot for a new team</h3>
     <form class="team-ask" id="team-ask"><input id="team-input" placeholder="a data engineer, a privacy lawyer and a skeptical CFO who demands numbers" aria-label="Describe a team"><button class="btn" type="submit">Build team</button></form>

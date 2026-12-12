@@ -47,17 +47,23 @@ export interface Config {
   };
   model: string | null;
   mediator: { agent: string; nick: string };
-  /** Active squad name. */
+  /**
+   * Seat defaults for the persona library in .github/agents. They fill seats in repository teams, can be
+   * named in seating plans, and are reused by the team designer. Teams themselves come from marketplaces.
+   */
+  personas: MemberConfig[];
+  /** Active squad: plugin@marketplace for a marketplace team, owner/repo for a repository team. */
   squad: string;
+  /** Installed teams (cached in .roundtable/squads.json), keyed by plugin@marketplace, owner/repo or a designed name. */
   squads: Record<string, SquadConfig>;
-  /** Plugin marketplaces to offer squads from: owner/repo[#ref] or a local folder with .github/plugin/marketplace.json. */
+  /** Marketplaces offered by default (pinned): owner/repo[#ref] or a local folder with .github/plugin/marketplace.json. */
   marketplaces?: string[];
-  /** The active squad's members (resolved from squads). */
+  /** The active squad's members (resolved from squads; empty until the default team is installed). */
   team: MemberConfig[];
 }
 
 export const CONFIG_PATH = join(ROOT, "roundtable.config.json");
-/** Squads loaded from other repositories (cache, not committed). */
+/** Installed teams: from marketplaces, repositories and the team designer (cache, not committed). */
 export const REPO_SQUADS_PATH = join(ROOT, ".roundtable", "squads.json");
 
 const profilePath = (m: MemberConfig) => (m.profile ? join(ROOT, m.profile) : join(ROOT, ".github", "agents", `${m.agent}.agent.md`));
@@ -75,15 +81,15 @@ export function selectSquad(cfg: Config, name: string): Config {
 
 export function loadConfig(): Config {
   const cfg = JSON.parse(readFileSync(CONFIG_PATH, "utf8").replace(/^\uFEFF/, "")) as Config;
-  if (!cfg.squads || !Object.keys(cfg.squads).length) cfg.squads = { default: { label: "Default squad", team: cfg.team ?? [] } };
+  cfg.personas ??= [];
+  cfg.squads = {};
   if (existsSync(REPO_SQUADS_PATH)) {
     try {
       Object.assign(cfg.squads, JSON.parse(readFileSync(REPO_SQUADS_PATH, "utf8")));
     } catch {
-      // a broken cache only loses repo squads
+      // a broken cache only loses installed teams; they can be installed again
     }
   }
-  cfg.squad = cfg.squads[cfg.squad] ? cfg.squad : Object.keys(cfg.squads)[0];
   const env = process.env;
   if (env.IRC_HOST) cfg.irc.host = env.IRC_HOST;
   if (env.IRC_PORT) cfg.irc.port = Number(env.IRC_PORT);
@@ -96,7 +102,20 @@ export function loadConfig(): Config {
   if (env.ROUNDTABLE_TYPING === "0") cfg.debate.typingDelay = false;
   if (env.ROUNDTABLE_REFLECT === "0") cfg.debate.reflect = false;
   if (env.ROUNDTABLE_LEARN === "0") cfg.debate.learn = false;
-  return selectSquad(cfg, env.ROUNDTABLE_SQUAD ?? cfg.squad);
+  cfg.squad = env.ROUNDTABLE_SQUAD ?? cfg.squad;
+  // The default team may not be installed yet (main.ts installs it on start); seat nobody until then.
+  if (!cfg.squads[cfg.squad]) return { ...cfg, team: [] };
+  try {
+    return selectSquad(cfg, cfg.squad);
+  } catch {
+    return { ...cfg, team: [] };
+  }
+}
+
+/** The library persona with this agent name, as a seat. */
+export function persona(cfg: Config, agent: string): MemberConfig | undefined {
+  const p = cfg.personas.find((m) => m.agent === agent);
+  return p && { ...p };
 }
 
 export interface MarkdownDoc {

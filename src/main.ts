@@ -1,9 +1,9 @@
 import { parseArgs } from "node:util";
 import { CopilotClient } from "@microsoft/copilot-sdk";
-import { loadConfig, type MemberConfig } from "./config.ts";
+import { loadConfig, persona, type MemberConfig } from "./config.ts";
 import { IrcBot, fmt } from "./irc/bot.ts";
 import { Roundtable, type RunResult } from "./roundtable.ts";
-import { loadRepoSquad } from "./repo-squad.ts";
+import { loadRepoSquad, registerSquad } from "./repo-squad.ts";
 import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, removeMarketplace } from "./marketplace.ts";
 import { commentOnIssue, issueTask, textTask, type Task } from "./task.ts";
 import { serveState } from "./state-server.ts";
@@ -18,6 +18,34 @@ const { values } = parseArgs({
 
 const cfg = loadConfig();
 const strip = (s: string) => s.replace(/\x03\d{0,2}(,\d{1,2})?|[\x02\x0f\x16\x1d\x1f]/g, "");
+
+/**
+ * Teams come from marketplaces, so the default team (product-squad@roundtable-squads) is installed on
+ * first start. If the marketplace can't be read (offline, no gh sign-in), a starter team is seated from
+ * the built-in persona library so the demo still runs.
+ */
+async function defaultSquad(): Promise<string> {
+  if (loadConfig().team.length) return cfg.squad;
+  if (cfg.squad.includes("@")) {
+    try {
+      console.log(`[roundtable] installing the default team ${cfg.squad}`);
+      return (await installSquad(cfg.squad)).name;
+    } catch (err) {
+      console.error(`[roundtable] could not install ${cfg.squad}: ${(err as Error).message.split("\n")[0]}`);
+    }
+  } else if (cfg.squad.includes("/")) {
+    try {
+      return (await loadRepoSquad(cfg.squad)).name;
+    } catch (err) {
+      console.error(`[roundtable] could not load ${cfg.squad}: ${(err as Error).message.split("\n")[0]}`);
+    }
+  }
+  const team = ["pm-bot", "api-bot", "review-bot"].map((a) => persona(cfg, a)).filter((m): m is MemberConfig => !!m);
+  team.at(-1)!.duty = "readiness";
+  registerSquad("starter", { label: "Starter trio", description: "Built-in personas, seated because the default marketplace team couldn't be installed.", team });
+  console.error(`[roundtable] seating the built-in starter trio instead`);
+  return "starter";
+}
 
 console.log(`[roundtable] connecting to ${cfg.irc.host}:${cfg.irc.port}${cfg.irc.tls ? " (tls)" : ""} ${cfg.irc.channel}`);
 const mediator = new IrcBot(cfg.mediator.nick, cfg, "Roundtable moderator");
@@ -50,7 +78,7 @@ async function botPool(team: MemberConfig[]): Promise<Map<string, IrcBot>> {
 const client = new CopilotClient({ mode: "coding-agent" });
 await client.start();
 const table = new Roundtable(cfg, client, mediator, botPool);
-await table.useSquad(cfg.squad);
+await table.useSquad(await defaultSquad());
 table.onLine((l) => console.log(`<${l.nick}> ${strip(l.text)}`));
 serveState(table, Number(process.env.STATE_PORT ?? 8091));
 
@@ -84,10 +112,10 @@ const help = [
   `${fmt.bold("!task")} <idea>            start a debate on a free-text task`,
   `${fmt.bold("!issue")} owner/repo#123   start a debate on a real GitHub issue`,
   `${fmt.bold("!status")}                 show the ledger`,
-  `${fmt.bold("!squad")} [name]           list squads, or switch the team for the next task`,
+  `${fmt.bold("!squad")} [name]           list installed teams, or switch to one (a marketplace plugin name installs it)`,
   `${fmt.bold("!squad")} owner/repo [a,b]  seat a repository's own Copilot custom agents (.github/agents)`,
-  `${fmt.bold("!squad")} plugin@market    seat a squad packaged as an Agent Plugin from a marketplace`,
-  `${fmt.bold("!marketplace")} [add|remove] [owner/repo|name]  browse squad marketplaces, or add or remove one`,
+  `${fmt.bold("!squad")} plugin@market    install a team plugin (its agents and shared skills) from a marketplace and seat it`,
+  `${fmt.bold("!marketplace")} [add|remove] [owner/repo|name]  list teams in every marketplace, or add or remove one`,
   `${fmt.bold("!team")} <description>     let Copilot design a new squad, for example: !team a data engineer, a lawyer and a skeptical CFO`,
   `${fmt.bold("!stop")}                   end the debate and call the vote`,
   `${fmt.bold("!ready")} [reason]         open the Ready to build gate for the last spec (people only)`,
@@ -125,7 +153,7 @@ mediator.onMessage(async (e) => {
       if (!arg) {
         for (const [name, s] of Object.entries(squads))
           void mediator.say(`${name === table.squad ? fmt.green("*") : " "} ${fmt.bold(name)}: ${s.label} (${s.team.map((m) => m.nick).join(", ")})`);
-        return void mediator.say("Switch with !squad <name>.");
+        return void mediator.say("Switch with !squad <name>, or seat a team from a marketplace with !squad <plugin>@<marketplace> (see !marketplace).");
       }
       if (table.running) return void mediator.say(`${e.nick}: switch squads after this debate ends.`);
       const [name, pickArg] = arg.trim().split(/\s+/);
@@ -133,8 +161,9 @@ mediator.onMessage(async (e) => {
         try {
           let skipped: string[] = [];
           let warnings: string[] = [];
-          if (name.includes("@")) {
-            void mediator.say(`Installing the ${fmt.bold(name)} squad plugin...`);
+          const fromMarket = name.includes("@") || (!name.includes("/") && !loadConfig().squads[name]);
+          if (fromMarket) {
+            void mediator.say(`Installing the ${fmt.bold(name)} team plugin...`);
             const r = await installSquad(name);
             skipped = r.skipped;
             warnings = r.warnings;
@@ -144,10 +173,10 @@ mediator.onMessage(async (e) => {
             const r = await loadRepoSquad(name, pickArg?.split(",").map((p) => p.trim()).filter(Boolean));
             skipped = r.skipped;
           }
-          if (!name.includes("@")) await table.useSquad(name);
+          if (!fromMarket) await table.useSquad(name);
           const s = loadConfig().squads[table.squad];
           void mediator.say(`Squad is now ${fmt.bold(s.label)}: ${s.team.map((m) => `${m.nick}${m.veto ? " (veto)" : ""}`).join(", ")}.`);
-          if (s.source?.plugin) void mediator.say(fmt.grey(`Agent Plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
+          if (s.source?.plugin) void mediator.say(fmt.grey(`Team plugin ${s.source.plugin}${s.source.version ? ` v${s.source.version}` : ""}: its custom agents take the seats${s.skills?.length ? ` and share ${s.skills.length} skill${s.skills.length === 1 ? "" : "s"} (${s.skills.map((p) => p.split("/").at(-2)?.replace(/^\d+-/, "")).join(", ")})` : ""}.${warnings.length ? ` Warnings: ${warnings.join("; ")}.` : ""}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`));
           else if (s.source?.repo) void mediator.say(fmt.grey(`Personas from ${s.source.repo}/${s.source.dir}${s.source.squadFile ? " arranged by .github/roundtable.json" : ""}.${skipped.length ? ` Skipped (not invocable by models): ${skipped.join(", ")}.` : ""}`));
         } catch (err) {
           void mediator.say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);

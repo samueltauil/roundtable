@@ -1,15 +1,16 @@
-// Squads as Agent Plugins (https://agent-plugins.org), distributed through Copilot plugin marketplaces.
+// Teams as plugins, distributed through Copilot plugin marketplaces (default: samueltauil/roundtable-squads).
 //
-// A squad plugin is a standard Agent Plugins 1.0 package. Its personas are Copilot custom agents in
-// com.github.copilot/agents/, so the same plugin also installs into Copilot CLI and VS Code. Roundtable's
-// seating plan (vetoes, duties, briefs) lives in the manifest under our own extension namespace, which
-// other clients ignore:
+// A plugin is a team: its custom agents are the members who take the seats, and its skills are shared by
+// every member. Two package formats are read:
 //
-//   my-squad/
-//   ├── plugin.json                      $schema, name, ... extensions["io.github.samueltauil.roundtable"].squad
-//   ├── skills/                          optional portable skills
-//   └── com.github.copilot/agents/*.agent.md
+//   Copilot CLI plugin (the default marketplace)    Agent Plugins 1.0 (https://agent-plugins.org)
+//   my-team/                                        my-team/
+//   ├── plugin.json        official CLI schema       ├── plugin.json   $schema, ... extensions[NAMESPACE].squad
+//   ├── roundtable.json    seating plan (optional)   ├── skills/
+//   ├── agents/*.agent.md                            └── com.github.copilot/agents/*.agent.md
+//   └── skills/*/SKILL.md
 //
+// The seating plan (nicks, vetoes, duties, briefs) is optional and ignored by other clients.
 // A marketplace is any repository (or folder) with .github/plugin/marketplace.json, the catalog format
 // Copilot CLI uses: `copilot plugin marketplace add owner/repo` and `!marketplace add owner/repo` read
 // the same file.
@@ -298,16 +299,16 @@ export function readManifest(raw: string, where: string): PluginManifest {
 
   let squad: SquadPlan | undefined;
   const ext = m.extensions;
-  if (ext !== undefined && (typeof ext !== "object" || Array.isArray(ext) || ext === null)) warnings.push("ignored extensions: not an object");
+  if (agentPlugins && ext !== undefined && (typeof ext !== "object" || Array.isArray(ext) || ext === null)) warnings.push("ignored extensions: not an object");
   else if (agentPlugins && ext) {
     const ours = (ext as Record<string, unknown>)[NAMESPACE] as { squad?: SquadPlan } | undefined;
-    if (ours?.squad) squad = checkPlan(ours.squad, where);
+    if (ours?.squad) squad = checkPlan(ours.squad, `${where}: extensions["${NAMESPACE}"].squad`);
   }
   return { name: m.name, version: m.version as string | undefined, description: m.description as string | undefined, agentPlugins, agentDirs, skillDirs, squad, warnings };
 }
 
-function checkPlan(plan: SquadPlan, where: string): SquadPlan {
-  const at = `${where}: extensions["${NAMESPACE}"].squad`;
+function checkPlan(plan: SquadPlan, at: string): SquadPlan {
+  if (!plan || typeof plan !== "object") throw new Error(`${at} must be an object`);
   if (!Array.isArray(plan.team) || plan.team.length < 2 || plan.team.length > 7) throw new Error(`${at}.team needs 2 to 7 seats`);
   for (const t of plan.team) {
     if (!t || typeof t.agent !== "string") throw new Error(`${at}: every seat needs an agent`);
@@ -351,6 +352,15 @@ async function scanPlugin(reader: Reader, id: string): Promise<{ manifest: Plugi
   const raw = await reader.read("plugin.json");
   if (!raw) throw new Error(`${reader.label}: no plugin.json at the plugin root`);
   const manifest = readManifest(raw, id);
+  // A Copilot CLI plugin keeps its seating plan in roundtable.json, so plugin.json stays valid for every client.
+  const planRaw = manifest.squad ? undefined : await reader.read("roundtable.json");
+  if (planRaw) {
+    try {
+      manifest.squad = checkPlan(JSON.parse(planRaw.replace(/^\uFEFF/, "")) as SquadPlan, `${id} roundtable.json`);
+    } catch (err) {
+      throw new Error(err instanceof SyntaxError ? `${id}: roundtable.json is not valid JSON` : (err as Error).message);
+    }
+  }
   const agents: ScannedAgent[] = [];
   for (const dir of manifest.agentDirs) {
     for (const f of (await reader.list(dir)).filter((x) => x.type === "file" && x.name.endsWith(".agent.md")).slice(0, 20)) {
@@ -426,7 +436,7 @@ export async function readSquadPlugin(reader: Reader, id: string, cacheDir: stri
   if (!agents.length && !manifest.squad) throw new Error(`${id} has no custom agents in ${manifest.agentDirs.join(" or ")}, so it has no members to seat`);
 
   const cfg = loadConfig();
-  const taken = new Set<string>([cfg.mediator.nick.toLowerCase(), ...cfg.squads.product.team.map((m) => m.nick.toLowerCase())]);
+  const taken = new Set<string>([cfg.mediator.nick.toLowerCase(), ...cfg.personas.map((m) => m.nick.toLowerCase())]);
   const seat = (a: RepoAgent, i: number, t: Partial<SquadPlan["team"][number]> = {}): MemberConfig => {
     const nick = t.nick ?? repoNick(a.name, taken);
     taken.add(nick.toLowerCase());

@@ -14,139 +14,17 @@
     "typingDelay": true
   },
   "model": null,
-  "mediator": {
-    "agent": "mediator-bot",
-    "nick": "MediatorBot"
-  },
-  "squad": "product",
-  "marketplaces": ["."],
-  "squads": {
-    "product": {
-      "label": "Product squad",
-      "description": "The classic five: product, backend, frontend, quality and review. QA and Review hold vetoes.",
-      "team": [
-        {
-          "agent": "pm-bot",
-          "nick": "PMBot",
-          "role": "product manager",
-          "veto": false,
-          "short": "PM",
-          "color": "#f778ba"
-        },
-        {
-          "agent": "api-bot",
-          "nick": "APIBot",
-          "role": "backend engineer",
-          "veto": false,
-          "short": "API",
-          "color": "#58a6ff"
-        },
-        {
-          "agent": "ui-bot",
-          "nick": "UIBot",
-          "role": "frontend engineer",
-          "veto": false,
-          "short": "UI",
-          "color": "#d2a8ff"
-        },
-        {
-          "agent": "qa-bot",
-          "nick": "QABot",
-          "role": "quality engineer",
-          "veto": true,
-          "duty": "edge-cases",
-          "short": "QA",
-          "color": "#ffa657"
-        },
-        {
-          "agent": "review-bot",
-          "nick": "ReviewBot",
-          "role": "senior reviewer",
-          "veto": true,
-          "duty": "readiness",
-          "short": "RV",
-          "color": "#7ee787"
-        }
-      ]
-    },
-    "secure": {
-      "label": "Secure launch",
-      "description": "Swaps the frontend seat for SecBot, who holds a veto on data exposure and auth.",
-      "team": [
-        {
-          "agent": "pm-bot",
-          "nick": "PMBot",
-          "role": "product manager",
-          "veto": false,
-          "short": "PM",
-          "color": "#f778ba"
-        },
-        {
-          "agent": "api-bot",
-          "nick": "APIBot",
-          "role": "backend engineer",
-          "veto": false,
-          "short": "API",
-          "color": "#58a6ff"
-        },
-        {
-          "agent": "sec-bot",
-          "nick": "SecBot",
-          "role": "security engineer",
-          "veto": true,
-          "short": "SEC",
-          "color": "#ff7b72"
-        },
-        {
-          "agent": "qa-bot",
-          "nick": "QABot",
-          "role": "quality engineer",
-          "veto": true,
-          "duty": "edge-cases",
-          "short": "QA",
-          "color": "#ffa657"
-        },
-        {
-          "agent": "review-bot",
-          "nick": "ReviewBot",
-          "role": "senior reviewer",
-          "veto": true,
-          "duty": "readiness",
-          "short": "RV",
-          "color": "#7ee787"
-        }
-      ]
-    },
-    "lean": {
-      "label": "Lean trio",
-      "description": "Three seats, fast debates: 2 of 3 is a majority and only Review can veto.",
-      "team": [
-        {
-          "agent": "pm-bot",
-          "nick": "PMBot",
-          "role": "product manager",
-          "veto": false,
-          "short": "PM",
-          "color": "#f778ba"
-        },
-        {
-          "agent": "api-bot",
-          "nick": "APIBot",
-          "role": "backend engineer",
-          "veto": false,
-          "short": "API",
-          "color": "#58a6ff"
-        },
-        {
-          "agent": "review-bot",
-          "nick": "ReviewBot",
-          "role": "senior reviewer",
-          "veto": true,
-          "duty": "readiness",
-          "short": "RV",
-          "color": "#7ee787"
-        }
-      ]
-    }
-  }
+  "mediator": { "agent": "mediator-bot", "nick": "MediatorBot" },
+  "squad": "product-squad@roundtable-squads",
+  "marketplaces": [
+    "samueltauil/roundtable-squads"
+  ],
+  "personas": [
+    { "agent": "pm-bot", "nick": "PMBot", "role": "product manager", "veto": false, "short": "PM", "color": "#f778ba" },
+    { "agent": "api-bot", "nick": "APIBot", "role": "backend engineer", "veto": false, "short": "API", "color": "#58a6ff" },
+    { "agent": "ui-bot", "nick": "UIBot", "role": "frontend engineer", "veto": false, "short": "UI", "color": "#d2a8ff" },
+    { "agent": "qa-bot", "nick": "QABot", "role": "quality engineer", "veto": true, "short": "QA", "color": "#ffa657" },
+    { "agent": "review-bot", "nick": "ReviewBot", "role": "senior reviewer", "veto": true, "short": "RV", "color": "#7ee787" },
+    { "agent": "sec-bot", "nick": "SecBot", "role": "security engineer", "veto": true, "short": "SEC", "color": "#ff7b72" }
+  ]
 }
