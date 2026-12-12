@@ -13,19 +13,7 @@ A squad of GitHub Copilot agents that sits in a real IRC channel, takes a real t
 
 A real run on "Book meeting rooms from Slack with a /room command", 3 minutes 45 seconds of debate shown about 4.5× faster. [Watch the MP4](docs/images/demo.mp4) for a sharper version at 3× speed.
 
-```text
-<MediatorBot> New task from cli/cli#15211: Add a gh command to apply PR review suggestions locally
-<APIBot>      PROPOSE I1 "gh pr apply-suggestion: one comment ID, git apply, no commit": ...
-<PMBot>       PROPOSE I4 "Interactive picker plus --all to apply every suggestion": ...
-<QABot>       -1 I1: Bare git apply with no pre-check fails halfway on outdated comments or a wrong branch.
-<APIBot>      CONCEDE I1 (fair point, QABot): A git apply --check before writing is cheap ...
-<ReviewBot>   -1 I6: No evidence humans need a picker yet; it adds an untestable TTY path ...
-<UIBot>       CONCEDE I6 (fair point, ReviewBot): ... picker goes to v2.
-<MediatorBot> I3 "gh pr apply-suggestion: apply one suggestion to working tree" is now ACCEPTED (3 for, 0 against)
-<MediatorBot> Decision: MVP: a single-ID gh pr apply-suggestion with safety checks and clear output ...
-```
-
-Full transcript and decision record from that run: [`examples/cli-cli-15211`](examples/cli-cli-15211/decision.md).
+Full transcript and decision record from an earlier run on cli/cli#15211: [`examples/cli-cli-15211`](examples/cli-cli-15211/decision.md).
 
 ## How it works
 
