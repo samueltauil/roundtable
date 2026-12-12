@@ -6,7 +6,7 @@ import { join } from "node:path";
 import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
-import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshMarketplace, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
+import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
 
 const cfg = loadConfig();
 const HTTP_PORT = Number(process.env.CLIENT_PORT ?? 8080);
@@ -185,6 +185,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
           version: m.catalog.metadata?.version,
           fetchedAt: m.fetchedAt,
           pinned: isPinned(m),
+          blocker: removalBlocker(m, active),
           plugins: m.catalog.plugins.map((p) => {
             const id = `${p.name}@${m.name}`;
             const sq = squads[id];
@@ -222,14 +223,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
         return json(201, { name: m.name, plugins: m.catalog.plugins.length });
       }
       const name = String(b.name ?? "");
+      if (op === "refresh-all") return json(200, { results: await refreshAllMarketplaces() });
       if (op === "refresh") {
         const m = await refreshMarketplace(name);
         return json(200, { name: m.name, plugins: m.catalog.plugins.length });
       }
       if (op === "remove") {
-        const m = (await listMarketplaces()).find((x) => x.name === name);
-        if (m && isPinned(m)) return json(409, { error: `${name} is listed in roundtable.config.json, so it comes back on every start; remove it there` });
-        if (activeSquad()?.endsWith(`@${name}`)) return json(409, { error: `the seated team comes from ${name}; switch teams first` });
+        const blocker = removalBlocker((await listMarketplaces()).find((x) => x.name === name), activeSquad());
+        if (blocker) return json(409, { error: blocker });
         return json(200, removeMarketplace(name));
       }
     }

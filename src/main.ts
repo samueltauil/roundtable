@@ -4,7 +4,7 @@ import { loadConfig, persona, type MemberConfig } from "./config.ts";
 import { IrcBot, fmt } from "./irc/bot.ts";
 import { Roundtable, type RunResult } from "./roundtable.ts";
 import { loadRepoSquad, registerSquad } from "./repo-squad.ts";
-import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, removeMarketplace } from "./marketplace.ts";
+import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace } from "./marketplace.ts";
 import { commentOnIssue, issueTask, textTask, type Task } from "./task.ts";
 import { serveState } from "./state-server.ts";
 
@@ -115,7 +115,7 @@ const help = [
   `${fmt.bold("!squad")} [name]           list installed teams, or switch to one (a marketplace plugin name installs it)`,
   `${fmt.bold("!squad")} owner/repo [a,b]  seat a repository's own Copilot custom agents (.github/agents)`,
   `${fmt.bold("!squad")} plugin@market    install a team plugin (its agents and shared skills) from a marketplace and seat it`,
-  `${fmt.bold("!marketplace")} [add|remove] [owner/repo|name]  list teams in every marketplace, or add or remove one`,
+  `${fmt.bold("!marketplace")} [add|refresh|remove] [owner/repo|name|all]  list teams in every marketplace, add one, re-read catalogs, or remove one`,
   `${fmt.bold("!team")} <description>     let Copilot design a new squad, for example: !team a data engineer, a lawyer and a skeptical CFO`,
   `${fmt.bold("!stop")}                   end the debate and call the vote`,
   `${fmt.bold("!ready")} [reason]         open the Ready to build gate for the last spec (people only)`,
@@ -218,9 +218,17 @@ mediator.onMessage(async (e) => {
           return;
         }
         if (sub === "remove" && more[0]) {
-          if (table.squad.endsWith(`@${more[0]}`)) return void mediator.say(`${e.nick}: the seated squad comes from ${more[0]}; switch squads first.`);
+          const blocker = removalBlocker((await listMarketplaces()).find((m) => m.name === more[0]), table.squad);
+          if (blocker) return void mediator.say(`${e.nick}: can't remove ${more[0]}: ${blocker}.`);
           const r = removeMarketplace(more[0]);
-          return void mediator.say(r.removed ? `Removed marketplace ${more[0]}.${r.uninstalled.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}` : `No marketplace named ${more[0]}.`);
+          return void mediator.say(`Removed marketplace ${more[0]}.${r.uninstalled.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}`);
+        }
+        if (sub === "refresh") {
+          const results = more[0] && more[0] !== "all"
+            ? [await refreshMarketplace(more[0]).then((m) => ({ name: m.name, plugins: m.catalog.plugins.length, error: undefined as string | undefined }))]
+            : await refreshAllMarketplaces();
+          if (!results.length) return void mediator.say("No marketplaces to refresh.");
+          return void mediator.say(`Refreshed: ${results.map((r) => (r.error ? `${r.name} ${fmt.red(`failed (${r.error})`)}` : `${r.name} (${r.plugins} plugins)`)).join(", ")}.`);
         }
         const ms = await listMarketplaces();
         if (!ms.length) return void mediator.say("No marketplaces yet. Add one with !marketplace add owner/repo.");

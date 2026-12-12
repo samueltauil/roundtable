@@ -409,7 +409,31 @@
   .empty { color: var(--muted); font-size: 13.5px; text-align: center; padding: 30px 10px; border: 1px dashed var(--border); border-radius: var(--r); }
   .count-dot { font-size: 11px; font-weight: 800; background: var(--iris); color: #120d2a; border-radius: 999px; padding: 0 6px; line-height: 16px; }
   .squad-card .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
-  .market-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .market-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+  .pm-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 2px; }
+  .pm-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--muted); font-size: 14px; font-weight: 650; display: inline-flex; gap: 7px; align-items: center; margin-bottom: -1px; }
+  .pm-tabs button:hover { color: var(--text); }
+  .pm-tabs button.on { color: var(--text); border-bottom-color: var(--iris); }
+  .pm-tabs .n { font-size: 11px; background: var(--chip); color: var(--muted); border-radius: 999px; padding: 0 7px; line-height: 17px; }
+  .pm-tabs button.on .n { background: var(--iris); color: #120d2a; }
+  .mk { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 8px; }
+  .mk.confirming { border-color: rgba(248,81,73,.55); }
+  .mk-top { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .mk-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 200px; }
+  .mk-id .nm { font-weight: 700; font-size: 15.5px; display: inline-flex; align-items: center; gap: 6px; }
+  .mk-id .nm .ic { color: var(--iris); }
+  .mk-id .src { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--chip); border-radius: 6px; padding: 1px 7px; text-decoration: none; }
+  .mk-id a.src:hover { color: var(--blue); }
+  .mk-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mk-stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--dim); }
+  .mk-stats b { color: var(--text); font-weight: 700; }
+  .mk-note { font-size: 12.5px; color: var(--dim); display: flex; gap: 6px; align-items: center; }
+  .mk-confirm { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--red-bg); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; color: #ffcfcb; }
+  .btn.danger.solid { background: var(--red); color: #fff; border-color: var(--red); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .pill .x { background: none; border: 0; color: inherit; padding: 0; display: inline-flex; cursor: pointer; }
+  .spin { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 
   @media (max-width: 1280px) { .layout { grid-template-columns: minmax(340px, 1fr) minmax(400px, 50%); } .sides { grid-template-columns: 1fr; } }
   @media (max-width: 980px) { .item-head { grid-template-columns: auto 1fr auto; } .item-head .seats { display: none; } .gate { grid-template-columns: 1fr; } .scen { grid-template-columns: 1fr; } .scen .gwt { grid-column: 1; } }
@@ -742,11 +766,11 @@ function marketCards() {
   const total = allPlugins().length;
   const cards = teams.map((p) => `<button class="squad-card market ${chosenSquad === p.id ? "on" : ""}" data-plugin="${esc(p.id)}" title="${p.installed ? "Installed. Click to seat this team." : "Click to install and seat this team"}"><span class="sl"><span class="pn">${ic("plugin")} ${esc(p.name)}</span><span class="mtag ${p.installed ? "ok" : ""}">${p.installed ? "installed" : p.version ? "v" + esc(p.version) : "plugin"}</span></span><span class="sd">${esc(p.description ?? "")}</span><span class="meta">${teamPills(p)}</span><span class="pid mono">${esc(p.id)}</span></button>`);
   return `${cards.length ? `<div class="squads">${cards.join("")}</div>` : `<p class="hint">${total ? "Checking which plugins have custom agents to seat." : "No marketplaces yet."}</p>`}
-  <div class="market-foot"><button class="btn" data-pm-open="1">${ic("store")} Manage plugins</button><span>${total} plugin${total === 1 ? "" : "s"} in ${market.marketplaces.length} marketplace${market.marketplaces.length === 1 ? "" : "s"}. A plugin is a team: its custom agents take the seats and its skills are shared.</span></div>`;
+  <div class="market-foot"><button class="btn" data-pm-open="plugins">${ic("plugin")} Browse plugins</button><button class="btn ghost" data-pm-open="markets">${ic("store")} Manage marketplaces</button><span>${total} plugin${total === 1 ? "" : "s"} in ${market.marketplaces.length} marketplace${market.marketplaces.length === 1 ? "" : "s"}.</span></div>`;
 }
 
 /* ---------- Plugins drawer ---------- */
-const pm = { open: false, q: "", filter: "all", expanded: new Set(), busy: {}, errs: {}, insp: {}, msg: null, confirm: null };
+const pm = { open: false, tab: "plugins", market: null, q: "", filter: "all", expanded: new Set(), busy: {}, errs: {}, insp: {}, msg: null, confirm: null };
 const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
 const running = () => !!state && ["team", "opening", "debate", "vote", "decision", "spec"].includes(state.phase);
 async function post(path, body) {
@@ -755,10 +779,11 @@ async function post(path, body) {
   if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
   return j;
 }
-function openPlugins() {
+function openPlugins(tab) {
+  if (typeof tab === "string") pm.tab = tab;
   pm.open = true; $("plugins").hidden = false; $("scrim").hidden = false;
   renderPlugins(); loadMarket().then(inspectAll);
-  setTimeout(() => $("pm-input")?.focus(), 50);
+  setTimeout(() => $(pm.tab === "markets" ? "pm-input" : "pm-q")?.focus(), 50);
 }
 function closePlugins() { pm.open = false; $("plugins").hidden = true; $("scrim").hidden = true; pm.confirm = null; }
 let inspecting = false;
@@ -778,7 +803,7 @@ async function inspectAll() {
   if (allPlugins().some((p) => !pm.insp[p.id])) inspectAll();
 }
 async function pmAct(act, id) {
-  const label = { install: "Installing", update: "Updating", uninstall: "Removing", seat: "Seating", refresh: "Refreshing", remove: "Removing" }[act];
+  const label = { install: "Installing", update: "Updating", uninstall: "Removing", seat: "Seating", refresh: "Refreshing", "refresh-all": "Refreshing", remove: "Removing" }[act];
   pm.busy[id] = label; delete pm.errs[id]; renderPlugins();
   try {
     if (act === "install" || act === "update") { const r = await post("/api/plugins/install", { id }); pm.msg = { kind: "ok", text: `${act === "update" ? "Updated" : "Installed"} ${r.name}: ${r.team.join(", ")}${r.skills ? `, sharing ${r.skills} skill${r.skills === 1 ? "" : "s"}` : ""}.` }; }
@@ -788,13 +813,31 @@ async function pmAct(act, id) {
       setTimeout(() => { if (pm.busy[id] === "Seating") { delete pm.busy[id]; renderPlugins(); } }, 45000);
       return;
     }
-    else if (act === "refresh") { const r = await post("/api/marketplace/refresh", { name: id }); pm.msg = { kind: "ok", text: `Refreshed ${r.name}: ${r.plugins} plugins.` }; for (const k of Object.keys(pm.insp)) if (k.endsWith(`@${id}`)) delete pm.insp[k]; }
-    else if (act === "remove") { const r = await post("/api/marketplace/remove", { name: id }); pm.confirm = null; pm.msg = { kind: "ok", text: `Removed ${id}.${r.uninstalled?.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}` }; }
+    else if (act === "refresh") {
+      const before = new Map((market?.marketplaces.find((m) => m.name === id)?.plugins ?? []).map((p) => [p.name, p.version]));
+      await post("/api/marketplace/refresh", { name: id });
+      for (const k of Object.keys(pm.insp)) if (k.endsWith(`@${id}`)) delete pm.insp[k];
+      await loadMarket();
+      const after = market?.marketplaces.find((m) => m.name === id)?.plugins ?? [];
+      const added = after.filter((p) => !before.has(p.name)).length, gone = [...before.keys()].filter((n) => !after.some((p) => p.name === n)).length;
+      const changed = after.filter((p) => before.has(p.name) && before.get(p.name) !== p.version).length;
+      const diff = [added && `${added} new`, changed && `${changed} updated`, gone && `${gone} removed`].filter(Boolean).join(", ");
+      pm.msg = { kind: "ok", text: `Refreshed ${id}: ${plural(after.length, "plugin")}${diff ? ` (${diff})` : ", nothing changed"}.` };
+    }
+    else if (act === "refresh-all") {
+      const { results } = await post("/api/marketplace/refresh-all", {});
+      pm.insp = {};
+      const bad = results.filter((r) => r.error);
+      pm.msg = { kind: bad.length ? "err" : "ok", text: bad.length ? `Refreshed ${results.length - bad.length} of ${results.length}. ${bad.map((r) => `${r.name}: ${r.error}`).join("; ")}` : `Refreshed ${plural(results.length, "marketplace")}.` };
+    }
+    else if (act === "remove") { const r = await post("/api/marketplace/remove", { name: id }); pm.confirm = null; if (pm.market === id) pm.market = null; pm.msg = { kind: "ok", text: `Removed ${id}.${r.uninstalled?.length ? ` Uninstalled ${r.uninstalled.join(", ")}.` : ""}` }; }
     delete pm.busy[id];
     await Promise.all([loadMarket(), loadCatalog()]);
     inspectAll();
   } catch (e) {
-    delete pm.busy[id]; pm.errs[id] = e.message; renderPlugins();
+    delete pm.busy[id];
+    if (id === "__all") pm.msg = { kind: "err", text: e.message }; else pm.errs[id] = e.message;
+    renderPlugins();
   }
 }
 function pluginRow(p, active) {
@@ -829,35 +872,66 @@ function pluginRow(p, active) {
     ${detail}
   </div>`;
 }
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const srcLink = (m) => m.kind === "local" ? `<span class="src">local folder</span>` : `<a class="src" href="https://github.com/${esc(m.from)}${m.ref ? `/tree/${esc(m.ref)}` : ""}" target="_blank" rel="noopener">${esc(m.from)}${m.ref ? `#${esc(m.ref)}` : ""}</a>`;
+function marketRow(m) {
+  const busy = pm.busy[m.name] || (pm.busy.__all && "Refreshing"), confirming = pm.confirm === m.name;
+  const installed = m.plugins.filter((p) => p.installed);
+  const teams = m.plugins.filter(isTeam).length, pending = m.plugins.filter((p) => !p.installed && !pm.insp[p.id]).length;
+  const lockTip = m.blocker ?? "";
+  const acts = busy ? `<span class="pill none"><span class="spin"></span>${esc(busy)}…</span>`
+    : `<button class="btn mini" data-pm="refresh" data-id="${esc(m.name)}" title="Re-read the catalog for new or updated plugins">${ic("rethink")} Refresh</button>
+       <button class="btn mini ghost" data-pm="browse" data-id="${esc(m.name)}" title="Show only this marketplace's plugins">${ic("plugin")} Browse</button>
+       <button class="btn mini danger" data-pm="confirm" data-id="${esc(m.name)}" ${m.blocker ? "disabled" : ""} title="${esc(lockTip || "Remove this marketplace")}">${ic("trash")} Remove</button>`;
+  return `<div class="mk ${confirming ? "confirming" : ""}">
+    <div class="mk-top">
+      <div class="mk-id"><span class="nm">${ic("store")} ${esc(m.name)}</span>${m.pinned ? `<span class="pill seat" title="Listed in roundtable.config.json">default</span>` : ""}${srcLink(m)}</div>
+      <div class="mk-acts">${acts}</div>
+    </div>
+    ${m.description ? `<p class="mp-desc">${esc(m.description)}</p>` : ""}
+    <div class="mk-stats"><span><b>${m.plugins.length}</b> plugins</span><span><b>${teams}</b> ${teams === 1 ? "team" : "teams"}${pending ? ` <span title="Still checking which plugins have custom agents to seat">(checking ${pending})</span>` : ""}</span><span><b>${installed.length}</b> installed</span><span title="${esc(new Date(m.fetchedAt).toLocaleString())}">read ${ago(m.fetchedAt)}</span></div>
+    ${m.blocker && !busy ? `<div class="mk-note">${ic("veto")} Can't be removed: ${esc(m.blocker)}.</div>` : ""}
+    ${pm.errs[m.name] ? `<div class="pl-err">${esc(pm.errs[m.name])}</div>` : ""}
+    ${confirming ? `<div class="mk-confirm"><div><b>Remove ${esc(m.name)}?</b> ${installed.length ? `This also uninstalls ${plural(installed.length, "team")} installed from it: ${installed.map((p) => esc(p.name)).join(", ")}.` : "No teams are installed from it."} You can add it again later.</div><div class="mk-acts"><button class="btn mini danger solid" data-pm="remove" data-id="${esc(m.name)}">${ic("trash")} Remove</button><button class="btn mini ghost" data-pm="cancel" data-id="">Cancel</button></div></div>` : ""}
+  </div>`;
+}
 function renderPlugins() {
   if (!pm.open) return;
   const active = state?.squad?.name;
   for (const [id, b] of Object.entries(pm.busy)) if (b === "Seating" && active === id) { delete pm.busy[id]; pm.msg = { kind: "ok", text: `${id} is at the table.` }; loadMarket(); }
-  const q = pm.q.toLowerCase();
-  const match = (p) => (!q || `${p.name} ${p.description ?? ""} ${(p.keywords ?? []).join(" ")}`.toLowerCase().includes(q))
-    && (pm.filter === "all" || (pm.filter === "teams" ? isTeam(p) : !!p.installed));
-  const groups = (market?.marketplaces ?? []).map((m) => {
-    const rows = m.plugins.filter(match).map((p) => pluginRow(p, active)).join("");
-    const busy = pm.busy[m.name], confirming = pm.confirm === m.name;
-    const acts = busy ? `<span class="pill none">${esc(busy)}…</span>` : `<button class="btn mini ghost" data-pm="refresh" data-id="${esc(m.name)}" title="Re-read the catalog">${ic("rethink")} Refresh</button>${m.pinned ? `<span class="pill none" title="Listed in roundtable.config.json">pinned</span>` : confirming ? `<button class="btn mini danger" data-pm="remove" data-id="${esc(m.name)}">Remove and uninstall its teams</button><button class="btn mini ghost" data-pm="cancel" data-id="">Cancel</button>` : `<button class="btn mini ghost" data-pm="confirm" data-id="${esc(m.name)}" title="Remove this marketplace">${ic("trash")}</button>`}`;
-    return `<section class="mp">
-      <div class="mp-head"><span class="nm">${ic("store")} ${esc(m.name)}</span><span class="src">${esc(m.kind === "local" ? "local folder" : m.from)}${m.ref ? `#${esc(m.ref)}` : ""}</span><span class="when">${m.plugins.length} plugins · read ${ago(m.fetchedAt)}</span><span class="acts">${acts}</span></div>
-      ${m.description ? `<p class="mp-desc">${esc(m.description)}</p>` : ""}
-      ${pm.errs[m.name] ? `<div class="pl-err">${esc(pm.errs[m.name])}</div>` : ""}
-      ${rows || `<div class="hint">No plugins match.</div>`}
-    </section>`;
-  }).join("");
-  const seg = (v, t) => `<button data-pm="filter" data-id="${v}" class="${pm.filter === v ? "on" : ""}">${t}</button>`;
+  const ms = market?.marketplaces ?? [];
+  const nPlugins = ms.reduce((n, m) => n + m.plugins.length, 0);
+  const tab = (v, t, n) => `<button role="tab" aria-selected="${pm.tab === v}" data-pm="tab" data-id="${v}" class="${pm.tab === v ? "on" : ""}">${t}<span class="n">${n}</span></button>`;
+  const msg = pm.msg ? `<div class="pm-msg ${pm.msg.kind}">${esc(pm.msg.text)}</div>` : "";
+  let tools, body;
+  if (pm.tab === "markets") {
+    const anyBusy = Object.keys(pm.busy).length > 0;
+    tools = `<form id="pm-add"><input id="pm-input" placeholder="owner/repo, owner/repo#ref or a local folder" aria-label="Add a marketplace"><button class="btn primary" type="submit" ${pm.busy.__add ? "disabled" : ""}>${ic("store")} ${pm.busy.__add ? "Adding…" : "Add marketplace"}</button></form>${msg}
+      <div class="row"><span class="hint">${plural(ms.length, "marketplace")} · ${plural(nPlugins, "plugin")}</span><button class="btn mini" style="margin-left:auto" data-pm="refresh-all" data-id="__all" ${anyBusy || !ms.length ? "disabled" : ""}>${ic("rethink")} ${pm.busy.__all ? "Refreshing all…" : "Refresh all"}</button></div>`;
+    body = market ? ms.map(marketRow).join("") || `<div class="empty">No marketplaces yet. Add one above, for example <span class="mono">samueltauil/roundtable-squads</span>.</div>` : `<div class="thinking">Reading marketplaces</div>`;
+  } else {
+    const q = pm.q.toLowerCase();
+    const match = (p) => (!q || `${p.name} ${p.description ?? ""} ${(p.keywords ?? []).join(" ")}`.toLowerCase().includes(q))
+      && (pm.filter === "all" || (pm.filter === "teams" ? isTeam(p) : !!p.installed));
+    const shown = pm.market ? ms.filter((m) => m.name === pm.market) : ms;
+    const groups = shown.map((m) => {
+      const rows = m.plugins.filter(match).map((p) => pluginRow(p, active)).join("");
+      return `<section class="mp">
+        <div class="mp-head"><span class="nm">${ic("store")} ${esc(m.name)}</span><span class="when">${plural(m.plugins.length, "plugin")} · read ${ago(m.fetchedAt)}</span><span class="acts"><button class="pl-more" data-pm="manage" data-id="${esc(m.name)}">Manage marketplace</button></span></div>
+        ${rows || `<div class="hint">No plugins match.</div>`}
+      </section>`;
+    }).join("");
+    const seg = (v, t) => `<button data-pm="filter" data-id="${v}" class="${pm.filter === v ? "on" : ""}">${t}</button>`;
+    tools = `${msg}<div class="row"><input id="pm-q" placeholder="Filter plugins" value="${esc(pm.q)}" aria-label="Filter plugins"><div class="seg">${seg("all", "All")}${seg("teams", "Teams")}${seg("installed", "Installed")}</div></div>
+      ${pm.market ? `<div class="row"><span class="pill seat">${ic("store")} ${esc(pm.market)} <button class="x" data-pm="browse" data-id="" aria-label="Show all marketplaces">${ic("x")}</button></span></div>` : ""}`;
+    body = market ? groups || `<div class="empty">No marketplaces yet. <button class="pl-more" data-pm="tab" data-id="markets">Add one</button> to see its teams.</div>` : `<div class="thinking">Reading marketplaces</div>`;
+  }
   $("plugins").innerHTML = `
-    <div class="dr-head"><div><h2>${ic("plugin")} Agent Plugins</h2><p>Each plugin is a team: its custom agents take the seats, and its skills are shared by every member. Catalogs use the Copilot CLI marketplace format.</p></div><button class="btn ghost" data-pm="close" data-id="" aria-label="Close">${ic("x")}</button></div>
-    <div class="dr-tools">
-      <form id="pm-add"><input id="pm-input" placeholder="owner/repo, owner/repo#ref or a local folder" aria-label="Add a marketplace"><button class="btn" type="submit" ${pm.busy.__add ? "disabled" : ""}>${ic("store")} ${pm.busy.__add ? "Adding…" : "Add marketplace"}</button></form>
-      ${pm.msg ? `<div class="pm-msg ${pm.msg.kind}">${esc(pm.msg.text)}</div>` : ""}
-      <div class="row"><input id="pm-q" placeholder="Filter plugins" value="${esc(pm.q)}" aria-label="Filter plugins"><div class="seg">${seg("all", "All")}${seg("teams", "Teams")}${seg("installed", "Installed")}</div></div>
-    </div>
-    <div class="dr-body">${market ? groups || `<div class="empty">No marketplaces yet. Add one above, for example <span class="mono">samueltauil/copilot-plugins</span>.</div>` : `<div class="thinking">Reading marketplaces</div>`}</div>`;
+    <div class="dr-head"><div><h2>${ic("plugin")} Plugins and marketplaces</h2><p>Each plugin is a team: its custom agents take the seats, and its skills are shared by every member.</p></div><button class="btn ghost" data-pm="close" data-id="" aria-label="Close">${ic("x")}</button></div>
+    <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("plugins", "Teams and plugins", nPlugins)}${tab("markets", "Marketplaces", ms.length)}</div>${tools}</div>
+    <div class="dr-body">${body}</div>`;
   const qi = $("pm-q");
-  if (pm.qFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
+  if (qi && pm.qFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 $("plugins").addEventListener("input", (ev) => { if (ev.target.id === "pm-q") { pm.q = ev.target.value; pm.qFocus = true; renderPlugins(); pm.qFocus = false; } });
 $("plugins").addEventListener("click", (ev) => {
@@ -868,6 +942,9 @@ $("plugins").addEventListener("click", (ev) => {
   if (act === "close") closePlugins();
   else if (act === "toggle") { pm.expanded.has(id) ? pm.expanded.delete(id) : pm.expanded.add(id); renderPlugins(); }
   else if (act === "filter") { pm.filter = id; renderPlugins(); }
+  else if (act === "tab") { pm.tab = id; pm.confirm = null; pm.msg = null; renderPlugins(); }
+  else if (act === "browse") { pm.market = id || null; pm.tab = "plugins"; pm.msg = null; renderPlugins(); }
+  else if (act === "manage") { pm.tab = "markets"; pm.msg = null; renderPlugins(); }
   else if (act === "confirm") { pm.confirm = id; renderPlugins(); }
   else if (act === "cancel") { pm.confirm = null; renderPlugins(); }
   else pmAct(act, id);
@@ -1110,7 +1187,7 @@ document.addEventListener("click", (ev) => {
     openItems.has(id) ? openItems.delete(id) : openItems.add(id);
     renderBoard();
   } else if (t.dataset.squad) { chosenSquad = t.dataset.squad; renderBoard(); }
-  else if (t.dataset.pmOpen) openPlugins();
+  else if (t.dataset.pmOpen) openPlugins(t.dataset.pmOpen === "markets" ? "markets" : "plugins");
   else if (t.dataset.plugin) {
     const id = t.dataset.plugin;
     chosenSquad = id;

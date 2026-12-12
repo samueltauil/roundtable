@@ -136,9 +136,9 @@ Each seat names a plugin agent by file name, or a built-in persona such as `api-
 
 A marketplace is the `.github/plugin/marketplace.json` catalog that Copilot CLI uses. `roundtable-squads` is pinned in `roundtable.config.json` (`marketplaces`), and you can add as many others as you like. Entries with `"category": "squad"` (or the keyword `roundtable-squad`) are marked as squads, but any plugin with custom agents can take the table. To publish a team of your own, see [contributing a team](https://github.com/samueltauil/roundtable-squads/blob/main/docs/contributing-a-team.md); its CI validates both the manifest and the seating plan.
 
-**Manage plugins in the web client.** The **Plugins** button in the header (or **Manage plugins** on the start screen) opens a panel where you can:
+**Manage plugins in the web client.** The **Plugins** button in the header opens a panel with two tabs. **Marketplaces** (also **Manage marketplaces** on the start screen) lists each catalog with its source, plugin, team and installed counts and when it was last read, plus **Refresh**, **Browse** and **Remove** buttons and a **Refresh all**. Refreshing reports what changed (new, updated or removed plugins). Removing asks first and names the teams it will uninstall; when a marketplace can't be removed (it's a default in `roundtable.config.json`, or the team at the table comes from it), the card says why. **Teams and plugins** is where you:
 
-- add a marketplace (`owner/repo`, `owner/repo#ref` or a local folder), refresh its catalog, or remove it along with the teams installed from it;
+- add a marketplace (`owner/repo`, `owner/repo#ref` or a local folder) from the Marketplaces tab;
 - see every plugin as a team: how many agents and skills it has, each member's description and the shared skills, or why it can't be seated;
 - install, update (when the catalog has a newer version), seat or uninstall a team. The seated team is highlighted and can't be uninstalled, and a pinned marketplace can't be removed.
 
@@ -147,6 +147,7 @@ The same works in the channel:
 ```text
 !marketplace                                  list every plugin in every marketplace
 !marketplace add octo-org/teams               add a marketplace from GitHub (or a local folder)
+!marketplace refresh [name|all]               re-read one catalog, or all of them
 !marketplace remove octo-org-teams            remove it and uninstall its teams
 !squad data-privacy@roundtable-squads         install a team and seat it
 ```
@@ -260,7 +261,7 @@ You can also join with any IRC client (HexChat, irssi, WeeChat, mIRC, The Lounge
 | `!squad [name]` | List installed teams, or switch the team for the next task (a marketplace plugin name installs it first) |
 | `!squad owner/repo [a,b]` | Load a repository's own Copilot agents as the squad |
 | `!squad plugin@marketplace` | Install a team packaged as an Agent Plugin (its agents and shared skills) and seat it |
-| `!marketplace [add <src>&#124;remove <name>]` | List plugins, or add or remove a marketplace (owner/repo, owner/repo#ref, or a folder) |
+| `!marketplace [add <src>&#124;refresh [name]&#124;remove <name>]` | List plugins, add a marketplace (owner/repo, owner/repo#ref, or a folder), re-read catalogs, or remove one |
 | `!lessons [nick]` | Show what the squad, or one agent, has learned |
 | `!forget <nick> [n\|all]` | Drop one lesson, or all of an agent's lessons |
 | `!team <description>` | Let Copilot design a new squad (plain "create a team with ..." also works when nothing is running) |

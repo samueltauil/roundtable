@@ -212,6 +212,27 @@ export async function refreshMarketplace(name: string): Promise<MarketplaceEntry
   return addMarketplace(e.from.kind === "github" ? `${e.from.repo}${e.from.ref ? `#${e.from.ref}` : ""}` : e.from.path);
 }
 
+/** Re-reads every registered catalog; one failing source doesn't stop the others. */
+export async function refreshAllMarketplaces(): Promise<{ name: string; plugins?: number; error?: string }[]> {
+  const names = (await listMarketplaces()).map((m) => m.name);
+  return Promise.all(
+    names.map((name) =>
+      refreshMarketplace(name).then(
+        (m) => ({ name, plugins: m.catalog.plugins.length }),
+        (err: Error) => ({ name, error: err.message.split("\n")[0] }),
+      ),
+    ),
+  );
+}
+
+/** Why a marketplace can't be removed right now (the same rule for the web client and the channel), or undefined. */
+export function removalBlocker(entry: MarketplaceEntry | undefined, seated?: string): string | undefined {
+  if (!entry) return "no marketplace by that name";
+  if (isPinned(entry)) return `${entry.name} is a default marketplace listed in roundtable.config.json; take it out of "marketplaces" there to stop using it`;
+  if (seated?.endsWith(`@${entry.name}`)) return `the team at the table comes from ${entry.name}; seat another team first`;
+  return undefined;
+}
+
 /** Marketplaces listed in roundtable.config.json come back on every list, so they can't be removed. */
 export function isPinned(entry: MarketplaceEntry): boolean {
   return (loadConfig().marketplaces ?? []).some((spec) => {
