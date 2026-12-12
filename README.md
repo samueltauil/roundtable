@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/roundtable-logo-dark.svg">
-    <img alt="Roundtable" src="assets/roundtable-logo-light.svg" width="420">
+    <img alt="roundtable" src="assets/roundtable-logo-light.svg" width="420">
   </picture>
 </p>
 
-# Roundtable
+# roundtable
 
 A team of GitHub Copilot agents that sits in a real IRC channel, takes a real task or GitHub issue, **argues its way to an agreed MVP with owners**, then **writes it up as an OpenSpec change with Gherkin scenarios** for a person to approve. You can join the channel with any IRC client and interrupt them.
 

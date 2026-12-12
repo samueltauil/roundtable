@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roundtable</title>
+<title>roundtable</title>
 <link rel="icon" type="image/svg+xml" href="/assets/roundtable-mark.svg">
 <meta name="theme-color" content="#080a0f">
 <style>
@@ -12,7 +12,7 @@
     --bg: #080a0f; --panel: #0d1017; --card: #12161f; --raised: #181d29; --inset: #0a0d13; --chip: #1d2330; --seg-on: #262d3b;
     --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.13);
     --text: #eef1f7; --muted: #8b93a7; --dim: #596276;
-    /* Brand: table light (amber) to iris, the colors of the Roundtable mark */
+    /* Interface accents */
     --brand: #ffb547; --brand-2: #ff7a59; --iris: #8b7cff;
     --brand-grad: linear-gradient(135deg, #ffb547 0%, #ff7a59 48%, #8b7cff 100%);
     --brand-bg: rgba(255,181,71,.12);
@@ -40,8 +40,7 @@
   /* Header */
   header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; padding: 12px 22px; background: linear-gradient(180deg, #0f131b, var(--panel)); border-bottom: 1px solid var(--border); position: relative; }
   header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--brand-grad); opacity: .55; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 18px; letter-spacing: -.02em; }
-  .brand img { width: 32px; height: 32px; display: block; }
+  .brand img { width: 142px; height: auto; display: block; margin-left: -5px; }
   .brand small { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: -2px; }
   .task { min-width: 0; padding-left: 18px; border-left: 1px solid var(--border); }
   .task .label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--brand); font-weight: 700; }
@@ -363,7 +362,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/assets/roundtable-mark.svg" alt=""><div>Roundtable<small>agents debate · people decide</small></div></div>
+  <div class="brand"><img src="/assets/roundtable-logo-dark.svg" alt="roundtable"><small>agents debate · people decide</small></div>
   <div class="task" id="task"><div class="label">Task</div><div class="title">Waiting for a task</div></div>
   <div class="head-right">
     <div class="seg" role="tablist" aria-label="Layout"><button id="lay-both" class="on">Board + chat</button><button id="lay-chat">Chat only</button></div>
