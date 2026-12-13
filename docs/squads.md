@@ -81,6 +81,8 @@ An agent's behavior comes in three layers, from most portable to most local:
 2. **Brief**: the seating plan's `brief`, written by the squad author. Only roundtable reads it.
 3. **Temperament**: one per seat, per table, picked from a catalog curated in **Settings > Temperament**, for example a curious QA or a security engineer who avoids late-Friday changes. Attach it under the task box or with `!temper <nick> <name>`. The same squad can argue differently at two tables. It is never written into the plugin, it applies from the next debate, and it is saved per table and squad, so seating the same squad again brings it back. Each run records the seats' temperaments, so you can compare, say, a Curious PM with a Curious infra engineer. To share a behavior with everyone who installs the squad, put it in the squad's brief instead.
 
+![Temperaments under the task box: QABot is Curious and PMBot Data-driven at this table, confirmed in the channel](images/temperaments.png)
+
 Without a plan, roundtable seats up to six agents that models can invoke (skipping `disable-model-invocation: true`), gives review, security or compliance agents the veto (at most two), and adds PMBot if no one speaks for the product. A plugin with skills but no agents has nobody to seat, so it can't be a squad.
 
 [Agent Plugins](https://agent-plugins.org) 1.0 packages work too, with the same `seats` list in the manifest under `extensions["io.github.samueltauil.roundtable"].squad`. So do other Copilot plugins: `sdlc-agents` from [samueltauil/copilot-plugins](https://github.com/samueltauil/copilot-plugins) seats its architect, developer, orchestrator, planner and tester, who all share its `sdlc-conventions` skill.

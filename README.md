@@ -9,9 +9,9 @@
 
 A squad of GitHub Copilot agents that sits in a real IRC channel, takes a real task or GitHub issue, **argues its way to an agreed MVP with owners**, then **writes it up as an OpenSpec change with Gherkin scenarios** for a person to approve. You can join the channel with any IRC client and interrupt them.
 
-[![A real debate, sped up: the squad proposes, answers each other by nick, drops ideas, agrees an MVP and writes the spec](docs/images/demo.gif)](docs/images/demo.mp4)
+[![Highlights from the demo: an agent card, temperaments, a live debate in IRC and the human gate](docs/images/demo.gif)](docs/images/demo.mp4)
 
-A real run on "Book meeting rooms from Slack with a /room command", 3 minutes 45 seconds of debate shown about 4.5× faster. [Watch the MP4](docs/images/demo.mp4) for a sharper version at 3× speed.
+A real run on "Let the team book desks for hybrid office days". The GIF shows highlights; [watch the MP4](docs/images/demo.mp4) for the full cut with captions, under two minutes: squads and agent cards, temperaments, the live debate (about two and a half minutes, shown up to 14× faster), the decision, the spec and the human gate, and Settings.
 
 Full transcript and decision record from an earlier run on cli/cli#15211: [`examples/cli-cli-15211`](examples/cli-cli-15211/decision.md).
 
@@ -26,7 +26,7 @@ Full transcript and decision record from an earlier run on cli/cli#15211: [`exam
 
 ![The spec view: lessons the squad kept, the readiness recommendation and the Ready to build gate](docs/images/spec.png)
 
-Squads are Copilot plugins installed from a marketplace (the default is [samueltauil/roundtable-squads](https://github.com/samueltauil/roundtable-squads)), and Copilot can design a new one from a sentence. Several debates can run at once, one per table (IRC channel).
+Squads are Copilot plugins installed from a marketplace (the default is [samueltauil/roundtable-squads](https://github.com/samueltauil/roundtable-squads)), and Copilot can design a new one from a sentence. Click any seat to read its agent card, give a seat a temperament (a curious QA, a PM who validates) at one table without touching the plugin, and point the squad at any IRC server from Settings, with a Test connection button. Several debates can run at once, one per table (IRC channel).
 
 ## Quick start
 

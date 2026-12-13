@@ -1,6 +1,6 @@
 # Web client
 
-A guide to the local web client: the board, the chat, tables and the start screen. Back to the [README](../README.md).
+A guide to the local web client: the board, the chat, tables, agent cards, settings and the start screen. Back to the [README](../README.md).
 
 Start it with `npm run client` and open http://127.0.0.1:8080. The chat needs only a running IRC server; the board needs the orchestrator (`npm start`) too. Ports and endpoints are listed in [configuration](configuration.md#web-client-and-state-stream).
 
@@ -54,11 +54,13 @@ Reloading the page replays the last 1,000 chat lines and the current board.
 
 The pills in the header switch between [tables](tables.md). Each pill shows a phase dot, the squad and an unread count. **+ Table** asks for a name and which squad sits there; nothing is preselected, and the list is reloaded from your marketplaces each time it opens, with installed squads first (disabled at the cap). Tables other than the main one have a close button that asks first. The board, chat, members, start and stop buttons and the gate all follow the selected table. Add `?table=<name>` to the URL to keep a browser tab on one table.
 
-![Two tables in the header: Lean trio debating at #rt-mobile](images/tables.png)
+![Two tables in the header: #roundtable and a new table, mobile, where Lean trio waits for a task in #rt-mobile](images/tables.png)
 
 ## Members
 
 Click any seat on a squad card (or focus it and press Enter) to open its agent card: role, whether it can veto, its spec duty, its temperament at the table you're looking at, the squad's brief, its model, its latest lessons and the full `.agent.md` profile, with the plugin it comes from.
+
+![QABot's agent card: seat, spec duty, temperament, model, lessons and the start of its profile](images/agent.png)
 
 The chat header lists the channel's members with their IRC prefixes, the same ones the cards use: `@MediatorBot` moderates, `%` marks seats that can veto and `+` the other seats. Everyone else is counted as "watching"; hover the count to see who.
 
@@ -68,9 +70,13 @@ The **Settings** button in the header opens a panel with three tabs. Everything 
 
 - **Connection**: server, port, TLS, main channel, nick suffix, a server password and MediatorBot's SASL account. **Test connection** connects with a throwaway nick and reports each step: the socket and TLS, registration, the SASL login, joining the channel and whether the server has the `%` prefix for veto seats. Connection changes apply after restarting `npm start` and `npm run client`; the panel says when a restart is needed.
 - **Temperament**: the catalog of temperaments, each a short name and a one-line description in the second person ("You ask what happens if..."). It starts with a dozen (Curious, Validates, No late-Friday changes and more); add, edit or remove them, or restore the starter set.
+- **Debate**: model, rounds, reflection, lessons and the typing delay.
+
+![Settings with the Connection tab and the result of Test connection](images/settings.png)
 
 To give a seat a temperament, open **Temperaments** on the squad line under the task box. Each seat gets one from the catalog, at the table you're looking at only. If you've picked a different squad, the choices are sent right after it is seated. The channel's member list shows a seat's temperament on hover. The same works in IRC with `!temper <nick> <name>`. See [squads](squads.md#squads-as-plugins) for how this layers on the agent's profile.
-- **Debate**: model, rounds, reflection, lessons and the typing delay.
+
+![Temperaments under the task box, one per seat, confirmed in the channel](images/temperaments.png)
 
 ## Squads panel
 
