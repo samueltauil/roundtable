@@ -4,7 +4,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import IRC from "irc-framework";
-import { ROOT, loadConfig } from "../config.ts";
+import { ROOT, loadAgent, loadConfig } from "../config.ts";
+import { LessonBook } from "../lessons.ts";
+import { loadSeatTemperaments } from "../seat-temperaments.ts";
+import { findTemperament } from "../settings.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
 import { contributeSquad, contributionState, contributionTargets, deleteLocalSquad, localSquads, planContribution } from "../local-squads.ts";
 import { DEFAULT_TEMPERAMENTS, MAX_DESCRIPTION, MAX_NAME, MAX_TEMPERAMENTS, applyChange, catalog, envLocked, readSettings, writeSettings } from "../settings.ts";
@@ -328,6 +331,43 @@ function settingsView() {
   };
 }
 
+/** One seat of an installed squad, for the agent card: who it is, how it is seated and what it has learned. */
+function agentCard(query: URLSearchParams) {
+  const cfg = loadConfig();
+  const squadName = query.get("squad") ?? "", nickName = (query.get("nick") ?? "").toLowerCase();
+  const sq = cfg.squads[squadName];
+  const m = sq?.team.find((t) => t.nick.toLowerCase() === nickName);
+  if (!sq || !m) throw new Error(`${nickName || "that seat"} is not in ${squadName || "that squad"}`);
+  let doc: ReturnType<typeof loadAgent> | undefined;
+  try {
+    doc = loadAgent(m.agent, m.profile);
+  } catch {
+    doc = undefined;
+  }
+  const table = query.get("table");
+  const saved = table ? loadSeatTemperaments(table, squadName).get(m.nick.toLowerCase()) : undefined;
+  const t = saved ? findTemperament(saved) : undefined;
+  const lessons = new LessonBook().load(m);
+  const body = doc?.body.trim() ?? "";
+  return {
+    nick: m.nick,
+    role: m.role,
+    veto: m.veto,
+    duty: m.duty ?? null,
+    brief: m.brief ?? null,
+    color: m.color ?? null,
+    agent: m.agent,
+    squad: { name: squadName, label: sq.label },
+    description: typeof doc?.meta.description === "string" ? doc.meta.description : "",
+    model: doc?.model ?? null,
+    profile: (m.profile ?? `.github/agents/${m.agent}.agent.md`).replace(/\\/g, "/"),
+    source: sq.source ?? null,
+    body: body.length > 8000 ? `${body.slice(0, 8000)}\n\n(Profile trimmed.)` : body,
+    temperament: t ? { name: t.name, description: t.description } : null,
+    lessons: { count: lessons.length, recent: lessons.slice(-5).reverse().map((l) => ({ text: l.text, source: l.source, seen: l.seen })) },
+  };
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams): Promise<void> {
   const json = (code: number, v: unknown): void => void res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(v));
   // These endpoints write files: accept only same-machine JSON requests (blocks cross-site forms and DNS rebinding).
@@ -360,6 +400,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
       const cfg = loadConfig();
       return json(200, { squads: cfg.squads, defaultSquad: cfg.squad, agents: listAgents() });
     }
+    if (req.method === "GET" && path === "/api/agent") return json(200, agentCard(query));
     if (req.method === "GET" && path === "/api/marketplace") {
       const ms = await listMarketplaces();
       const squads = loadConfig().squads;

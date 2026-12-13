@@ -340,6 +340,41 @@
   .md.vt { color: var(--red); background: var(--red-bg); border-right-color: rgba(248,81,73,.35); }
   .md.op { color: var(--brand); background: rgba(255,181,71,.12); border-right-color: rgba(255,181,71,.35); }
   .chip.vt { border-color: rgba(248,81,73,.35); }
+  .chip[data-agent] { cursor: pointer; transition: border-color .12s, background .12s; }
+  .chip[data-agent]:hover, .chip[data-agent]:focus-visible { border-color: var(--c); background: var(--raised); }
+  .chip[data-agent]:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  div.squad-card { cursor: pointer; color: inherit; }
+  .agent-dlg { width: min(640px, calc(100vw - 32px)); max-height: min(780px, calc(100vh - 48px)); padding: 0; color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r); box-shadow: 0 30px 80px -20px rgba(0,0,0,.8); }
+  .agent-dlg[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .agent-dlg::backdrop { background: rgba(4,6,10,.55); backdrop-filter: blur(2px); }
+  .ag-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
+  .ag-head .md { width: 30px; height: 30px; font-size: 15px; border: 1px solid var(--border-strong); border-radius: 2px; }
+  .ag-head .md.vt { border-color: rgba(248,81,73,.35); }
+  .ag-head h2 { margin: 0; font: 700 18px/1.3 var(--mono); color: var(--c); text-transform: none; letter-spacing: 0; }
+  .ag-head .ro { margin-top: 2px; color: var(--muted); font-size: 13px; }
+  .ag-head .btn { padding: 6px 8px; }
+  .ag-body { overflow: auto; padding: 14px 20px 18px; display: grid; gap: 14px; align-content: start; }
+  .ag-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--r); font-size: 12.5px; }
+  .ag-facts > dt, .ag-facts > dd { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border); line-height: 18px; }
+  .ag-facts > dt { color: var(--dim); background: var(--inset); font: 600 11px/18px var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+  .ag-facts > dd { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+  .ag-facts > :nth-child(-n+2) { border-top: 0; }
+  .ag-facts .sub { display: block; color: var(--muted); }
+  .ag-facts .none { color: var(--dim); }
+  .ag-sec h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  .ag-sec > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .ag-lessons { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .ag-lessons small { color: var(--dim); }
+  .ag-prof { background: var(--inset); border: 1px solid var(--border); border-radius: var(--r); padding: 4px 14px 12px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .ag-prof h4 { margin: 12px 0 4px; font-size: 12.5px; color: var(--text); }
+  .ag-prof p { margin: 6px 0; }
+  .ag-prof ul { margin: 4px 0; padding-left: 18px; }
+  .ag-prof b { color: var(--text); }
+  .ag-prof code { font: 11.5px var(--mono); color: var(--text); }
+  .ag-foot { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11.5px; min-width: 0; }
+  .ag-foot .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-foot .link { margin-left: auto; flex: none; background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--brand); }
+  .ag-foot .link:hover, .ag-foot .link:focus-visible { text-decoration: underline; }
   /* IRC nicks with their channel prefix, shared by cards, the chat header, the squad drawer and the table popover. */
   .nk { font-family: var(--mono); font-weight: 600; color: var(--c); white-space: nowrap; } .nk b { font: inherit; color: var(--dim); margin-right: 1px; } .nk.vt b { color: var(--red); } .nk.op b { color: var(--brand); }
   /* Every card has four parts (header, nicks or description, description or pills, source); subgrid lines them up across a row. */
@@ -699,6 +734,7 @@
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="drawer" id="plugins" aria-label="Squads and marketplaces"></dialog>
 <dialog class="drawer" id="settings" aria-label="Settings"></dialog>
+<dialog class="agent-dlg" id="agent-card" aria-labelledby="ag-title"></dialog>
 
 <script>
 const BOTS = {
@@ -1547,11 +1583,11 @@ function squadCards(s) {  if (!catalog) return `<div class="thinking">Loading sq
   return `${legend}<div class="squads">${installed.map(([name, sq]) => {
     const n = sq.team.length;
     const what = (m) => `${m.nick}, ${m.role || "member"}${m.veto ? ", can veto" : ""}${m.duty ? `, ${m.duty === "edge-cases" ? "adds edge cases" : "checks readiness"}` : ""}`;
-    const roster = `<span class="nicks" role="list" aria-label="${esc(`${n} seats`)}">${sq.team.map((m) => `<span class="chip ${m.veto ? "vt" : ""}" role="listitem" style="--c:${esc(m.color ?? color(m.nick))}" title="${esc(what(m))}"><b class="md ${m.veto ? "vt" : ""}" aria-hidden="true">${m.veto ? "%" : "+"}</b><span>${esc(m.nick)}</span></span>`).join("")}</span>`;
+    const roster = `<span class="nicks" aria-label="${esc(`${n} seats`)}">${sq.team.map((m) => `<span class="chip ${m.veto ? "vt" : ""}" role="button" tabindex="0" data-agent="${esc(m.nick)}" data-agent-squad="${esc(name)}" style="--c:${esc(m.color ?? color(m.nick))}" title="${esc(what(m))}. Click for details" aria-label="${esc(`About ${m.nick}, ${m.role || "member"}`)}"><b class="md ${m.veto ? "vt" : ""}" aria-hidden="true">${m.veto ? "%" : "+"}</b><span>${esc(m.nick)}</span></span>`).join("")}</span>`;
     const src = sq.source?.local
       ? `<span class="mtag ${sq.source.local.contribution ? "new" : "local"}" title="${sq.source.local.contribution ? `Proposed to ${esc(sq.source.local.contribution.repo)}` : "Saved only on this machine. Manage it in Squads > Local squads."}">${sq.source.local.contribution ? `${ic("pr")} PR #${sq.source.local.contribution.number}` : `${ic("pin")} local only`}</span>`
       : sq.source?.plugin ? `<span class="pid mono">${esc(sq.source.plugin)}</span>` : sq.source?.repo ? `<span class="pid mono">${ic("repo")} ${esc(sq.source.repo)}</span>` : "";
-    return `<button class="squad-card ${name === active ? "on" : ""}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag" title="${Math.floor(n / 2) + 1} of ${n} is a majority">${n} seats</span></span>${roster}<span class="sd">${esc(sq.description ?? "")}</span>${src || "<span></span>"}</button>`;
+    return `<div class="squad-card ${name === active ? "on" : ""}" role="button" tabindex="0" aria-pressed="${name === active}" data-squad="${esc(name)}"><span class="sl">${esc(sq.label)}<span class="mtag" title="${Math.floor(n / 2) + 1} of ${n} is a majority">${n} seats</span></span>${roster}<span class="sd">${esc(sq.description ?? "")}</span>${src || "<span></span>"}</div>`;
   }).join("")}</div>
   <form class="team-ask" id="repo-ask"><input id="repo-input" placeholder="owner/repo: seat a repository's own .github/agents" aria-label="Load a squad from a repository"><button class="btn" type="submit">${ic("repo")} Load repo squad</button></form>`;
 }
@@ -1890,12 +1926,19 @@ document.addEventListener("input", (ev) => {
   }
 });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && tbl.pop) { tbl.pop = null; renderTables(); } });
+// Non-button controls (seat chips, squad cards) act like buttons from the keyboard.
+document.addEventListener("keydown", (ev) => {
+  const el = ev.target;
+  if ((ev.key === "Enter" || ev.key === " ") && el?.matches?.('[role="button"][tabindex]')) { ev.preventDefault(); ev.stopPropagation(); el.click(); }
+});
 document.addEventListener("click", (ev) => {
   if (tbl.pop && !ev.target.closest("#tables")) { tbl.pop = null; tbl.error = ""; renderTables(); }
 });
 
 document.addEventListener("click", (ev) => {
-  const t = ev.target.closest("button");
+  const ag = ev.target.closest("[data-agent]");
+  if (ag) { openAgent(ag.dataset.agentSquad, ag.dataset.agent); return; }
+  const t = ev.target.closest("button, [role=button][data-squad]");
   if (!t) return;
   if (t.dataset.jump) {
     const m = document.getElementById(t.dataset.jump);
@@ -2218,6 +2261,74 @@ $("settings").addEventListener("submit", (ev) => {
   saveCatalog(list, i < 0 ? `Added ${name}.` : `Saved ${name}.`);
 });
 $("settings").addEventListener("cancel", (ev) => { ev.preventDefault(); closeSettings(); });
+
+/* ---------- Agent card: one seat's profile, seating and lessons ---------- */
+/** Just enough Markdown for agent profiles: headings, bullets, paragraphs, bold and code. Text is escaped first. */
+function miniMd(src) {
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = []; let list = null, para = [];
+  const flush = () => { if (para.length) out.push(`<p>${inline(para.join(" "))}</p>`); para = []; if (list) { out.push(`<ul>${list.map((l) => `<li>${inline(l)}</li>`).join("")}</ul>`); list = null; } };
+  for (const raw of src.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) { flush(); continue; }
+    const h = line.match(/^#{1,6}\s+(.*)/), li = line.match(/^(?:[-*]|\d+\.)\s+(.*)/);
+    if (h) { flush(); out.push(`<h4>${inline(h[1])}</h4>`); }
+    else if (li) { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } (list ??= []).push(li[1]); }
+    else if (list) list[list.length - 1] += " " + line;
+    else para.push(line);
+  }
+  flush();
+  return out.join("");
+}
+let agentReq = 0;
+async function openAgent(squad, nickName) {
+  const dlg = $("agent-card"), id = ++agentReq;
+  dlg.innerHTML = `<div class="ag-head"><span></span><div><h2 id="ag-title">${esc(nickName)}</h2></div><button class="btn ghost" data-ag-close aria-label="Close">${ic("x")}</button></div><div class="ag-body"><div class="thinking">Loading the agent</div></div><div></div>`;
+  if (!dlg.open) dlg.showModal();
+  try {
+    const r = await fetch(`/api/agent?squad=${encodeURIComponent(squad)}&nick=${encodeURIComponent(nickName)}&table=${encodeURIComponent(current)}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText);
+    if (id === agentReq) renderAgent(await r.json());
+  } catch (e) {
+    if (id === agentReq) dlg.querySelector(".ag-body").innerHTML = `<div class="pm-msg err">Could not load ${esc(nickName)}: ${esc(e.message)}</div>`;
+  }
+}
+function renderAgent(a) {
+  const dlg = $("agent-card");
+  // A seat at the shown table with the squad seated: the live temperament (or a pending pick) wins over the saved one.
+  const seatedHere = (state?.squad?.name ?? curTable()?.squad?.name) === a.squad.name;
+  const live = seatedHere ? state?.members?.find((m) => m.nick === a.nick) : undefined;
+  const pending = chosenSquad === a.squad.name ? pendingTemper.get(a.nick) : undefined;
+  const tName = pending ?? (live ? live.temperament : a.temperament?.name);
+  const tDesc = tName ? (temps?.find((t) => t.name === tName)?.description ?? (a.temperament?.name === tName ? a.temperament.description : "")) : "";
+  const duty = a.duty === "edge-cases" ? "Adds edge cases to the spec" : a.duty === "readiness" ? "Recommends Ready to build" : "";
+  const src = a.source?.plugin ? a.source.plugin : a.source?.repo ? a.source.repo : a.source?.local ? "local squad" : "";
+  const fact = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  dlg.style.setProperty("--c", a.color ?? color(a.nick));
+  dlg.innerHTML = `
+    <div class="ag-head"><b class="md ${a.veto ? "vt" : ""}" aria-hidden="true">${a.veto ? "%" : "+"}</b><div><h2 id="ag-title">${esc(a.nick)}</h2><div class="ro">${esc(a.role)} · ${esc(a.squad.label)}</div></div><button class="btn ghost" data-ag-close aria-label="Close">${ic("x")}</button></div>
+    <div class="ag-body">
+      ${a.description ? `<section class="ag-sec"><p>${esc(a.description)}</p></section>` : ""}
+      <dl class="ag-facts">
+        ${fact("Seat", a.veto ? "Votes and can veto <span class=\"sub\">MediatorBot gives it halfop (%) in the channel</span>" : "Votes <span class=\"sub\">Voiced (+) in the channel</span>")}
+        ${duty ? fact("Spec duty", esc(duty)) : ""}
+        ${fact("Temperament", tName ? `<b>${esc(tName)}</b>${pending ? " (after the squad is seated)" : ""}${tDesc ? `<span class="sub">${esc(tDesc)}</span>` : ""}<span class="sub">At table ${esc(current)} only</span>` : `<span class="none">Plays the role as written at table ${esc(current)}</span>`)}
+        ${a.brief ? fact("Squad brief", `${esc(a.brief)}<span class="sub">Set by this squad, on top of the profile</span>`) : ""}
+        ${fact("Model", a.model ? `<span class="mono">${esc(a.model)}</span>` : `<span class="none">Table default</span>`)}
+        ${fact("Lessons", a.lessons.count ? `${a.lessons.count} kept from past debates` : `<span class="none">None yet</span>`)}
+      </dl>
+      ${a.lessons.count ? `<section class="ag-sec"><h3>Latest lessons</h3><ul class="ag-lessons">${a.lessons.recent.map((l) => `<li>${esc(l.text)} <small>${l.source === "gate" ? "from a person at the gate" : "own retro"}${l.seen > 1 ? `, seen ${l.seen} times` : ""}</small></li>`).join("")}</ul></section>` : ""}
+      <section class="ag-sec"><h3>Profile</h3><div class="ag-prof">${a.body ? miniMd(a.body) : "<p>No profile text.</p>"}</div></section>
+    </div>
+    <div class="ag-foot"><span class="mono" title="${esc(a.profile)}">${src ? `From ${esc(src)} · ` : ""}${esc(a.profile.split("/").pop())}</span>${seatedHere || chosenSquad === a.squad.name ? `<button class="link" data-ag-temper>Change temperament</button>` : ""}</div>`;
+  dlg.querySelector("[data-ag-close]")?.focus();
+}
+$("agent-card").addEventListener("click", (ev) => {
+  const dlg = $("agent-card");
+  if (ev.target === dlg) { const r = dlg.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) return dlg.close(); }
+  if (ev.target.closest("[data-ag-close]")) dlg.close();
+  else if (ev.target.closest("[data-ag-temper]")) { dlg.close(); temperOpen = true; if (!temps) loadTemps(); renderBoard(); $("start-input")?.scrollIntoView({ block: "start", behavior: "smooth" }); }
+});
 renderBoard();
 renderTables();
 </script>

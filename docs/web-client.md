@@ -58,6 +58,8 @@ The pills in the header switch between [tables](tables.md). Each pill shows a ph
 
 ## Members
 
+Click any seat on a squad card (or focus it and press Enter) to open its agent card: role, whether it can veto, its spec duty, its temperament at the table you're looking at, the squad's brief, its model, its latest lessons and the full `.agent.md` profile, with the plugin it comes from.
+
 The chat header lists the channel's members with their IRC prefixes, the same ones the cards use: `@MediatorBot` moderates, `%` marks seats that can veto and `+` the other seats. Everyone else is counted as "watching"; hover the count to see who.
 
 ## Settings
