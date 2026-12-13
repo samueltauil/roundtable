@@ -52,7 +52,7 @@ See [squads](squads.md) for details.
 | `!temper` | List the temperament catalog and which seats at this table have one |
 | `!temper <nick> <name>` | Give a seat at this table one temperament from the catalog; `none` clears it. Applies from the next debate |
 
-A temperament belongs to one seat at one table, so the same squad can argue differently at two tables. Switching the table to another squad clears them. Curate the catalog in the web client's **Settings > Temperament**.
+A temperament belongs to one seat at one table, so the same squad can argue differently at two tables. They are saved per table and squad in `.roundtable/temperaments.json`, so they survive restarts and come back when the table seats that squad again. Each run records them in its `run.json`. Curate the catalog in the web client's **Settings > Temperament**.
 
 ## Lessons
 

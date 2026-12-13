@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { CopilotClient } from "@microsoft/copilot-sdk";
 import type { Config, MemberConfig } from "./config.ts";
@@ -13,8 +13,18 @@ import { designSquad, type SquadDesign } from "./squad-designer.ts";
 import { Floor, mentioned, toSquad, type Ask } from "./dialogue.ts";
 import { Transcript, type Line } from "./transcript.ts";
 import { findTemperament, readSettings } from "./settings.ts";
+import { SEAT_TEMPERAMENTS_PATH, loadSeatTemperaments, saveSeatTemperaments } from "./seat-temperaments.ts";
 import type { Task } from "./task.ts";
 import { MAIN_TABLE } from "./tables.ts";
+
+/** Who sat at the table for one run, saved with it (run.json) so runs can be compared later. */
+export interface RunSeat {
+  nick: string;
+  role: string;
+  agent: string;
+  veto: boolean;
+  temperament: { name: string; description: string } | null;
+}
 
 export interface RunResult {
   task: Task;
@@ -144,8 +154,10 @@ export class Roundtable {
   /** People's questions to seats that wait for the next point where the seat can answer. */
   private readonly asks = new Map<string, Ask>();
   private squadPick = 0;
-  /** Temperaments attached to seats at this table only (lowercased nick to catalog name). Cleared when the squad changes. */
-  private readonly temperaments = new Map<string, string>();
+  /** Temperaments attached to seats at this table (lowercased nick to catalog name), for the seated squad. */
+  private temperaments = new Map<string, string>();
+  /** Where seat temperaments are saved, per table and squad. */
+  temperamentsFile = SEAT_TEMPERAMENTS_PATH;
   private idleAnswers: Promise<void> = Promise.resolve();
   private readonly sinks: ((l: Line) => void)[] = [];
   private readonly stateListeners: ((s: BoardState) => void)[] = [];
@@ -210,7 +222,8 @@ export class Roundtable {
     const cfg = selectSquad(loadConfig(), name);
     const bots = await this.botPool(cfg.team);
     this.checkOpen();
-    if (cfg.squad !== this.cfg.squad) this.temperaments.clear();
+    // Each squad keeps its own seat temperaments at this table, so seating it again brings them back.
+    this.temperaments = loadSeatTemperaments(this.table.name, cfg.squad, this.temperamentsFile);
     this.cfg = cfg;
     this.roster = cfg.team
       .map((m) => `- ${m.nick}: ${m.role}${m.veto ? " (holds a veto)" : ""}`)
@@ -248,6 +261,7 @@ export class Roundtable {
     if (t) this.temperaments.set(agent.nick.toLowerCase(), t.name);
     else this.temperaments.delete(agent.nick.toLowerCase());
     agent.temperament = t?.name;
+    saveSeatTemperaments(this.table.name, this.cfg.squad, this.temperaments, this.temperamentsFile);
     this.emit();
     return { nick: agent.nick, temperament: t?.name };
   }
@@ -589,6 +603,7 @@ export class Roundtable {
     }
     const startedAt = new Date();
     const dir = this.runDir(task, startedAt);
+    this.writeRunInfo(dir, task, startedAt);
 
     try {
       // Intake
@@ -918,11 +933,46 @@ export class Roundtable {
     return dir;
   }
 
+  /** The seats of this run, with the temperament each one argued with. */
+  private runSeats(): RunSeat[] {
+    const settings = readSettings();
+    return this.cfg.team.map((m) => {
+      const name = this.temperaments.get(m.nick.toLowerCase());
+      const t = name ? findTemperament(name, settings) : undefined;
+      return { nick: m.nick, role: m.role, agent: m.agent, veto: m.veto, temperament: t ? { name: t.name, description: t.description } : null };
+    });
+  }
+
+  private writeRunInfo(dir: string, task: Task, startedAt: Date): void {
+    const info = {
+      table: this.table.name,
+      squad: { name: this.cfg.squad, label: this.cfg.squads[this.cfg.squad]?.label ?? this.cfg.squad },
+      task: { title: task.title, source: task.source },
+      startedAt: startedAt.toISOString(),
+      model: this.cfg.model ?? null,
+      seats: this.runSeats(),
+    };
+    writeFileSync(join(dir, "run.json"), `${JSON.stringify(info, null, 2)}\n`);
+  }
+
+  private static readSeats(dir: string): RunSeat[] {
+    try {
+      return JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).seats ?? [];
+    } catch {
+      return [];
+    }
+  }
+
   private writeRecord(task: Task, ledger: Ledger, assignments: Assignment[], summary: string, dir: string): string {
     const recordPath = join(dir, "decision.md");
     writeFileSync(recordPath, this.renderRecord(task, ledger, assignments, summary, dir));
     writeFileSync(join(dir, "transcript.jsonl"), this.transcript.lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
     return recordPath;
+  }
+
+  private static temperamentLine(seats: RunSeat[]): string[] {
+    const on = seats.filter((x) => x.temperament);
+    return on.length ? [`Temperaments: ${on.map((x) => `${x.nick} ${x.temperament!.name}`).join(", ")}  `] : [];
   }
 
   private renderRecord(task: Task, ledger: Ledger, assignments: Assignment[], summary: string, dir: string): string {
@@ -941,6 +991,7 @@ export class Roundtable {
       ``,
       `Source: ${src}  `,
       `Squad: ${this.cfg.team.map((m) => m.nick).join(", ")}  `,
+      ...Roundtable.temperamentLine(Roundtable.readSeats(dir)),
       `Minds changed during debate: ${ledger.mindsChanged}`,
       ``,
       `### Summary`,

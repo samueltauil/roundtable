@@ -2099,7 +2099,7 @@ function temperamentTab() {
       <span role="row"><code role="cell">!temper QABot none</code><span role="cell">back to the role as written</span></span>
       <span role="row"><code role="cell">!temper</code><span role="cell">list the catalog and who has what at this table</span></span>
     </div>
-    <p class="note">One temperament per seat, per table, so the same squad can argue differently at two tables. Switching a table's squad clears them. The squad's plugin is never changed.</p>
+    <p class="note">One temperament per seat, per table, so the same squad can argue differently at two tables. They're saved per table and squad, so they survive restarts and come back when you seat that squad again, and every run records them. The squad's plugin is never changed.</p>
     ${st.msg ? `<div class="pm-msg ${st.msg.kind}">${esc(st.msg.text)}</div>` : ""}
     <h3 class="tc-h">Catalog</h3>
     <div class="tc-list">${list.map(row).join("")}${st.edit === "new" ? form(null, "new") : ""}${!list.length && st.edit !== "new" ? `<div class="tc-empty">The catalog is empty. Seats play their roles as written.</div>` : ""}</div>

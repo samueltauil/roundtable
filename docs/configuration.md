@@ -125,6 +125,7 @@ Everything roundtable writes is git-ignored:
 | `.roundtable/repos/` | Cached agents from repository squads |
 | `.roundtable/local/` | Squads Copilot designed on this machine |
 | `.roundtable/lessons/` | Lessons per agent |
+| `.roundtable/temperaments.json` | Which temperament each seat has, per table and squad |
 | `.roundtable/settings.json` | Settings saved from the web client, including passwords |
 | `.roundtable/mediator.secret` | MediatorBot's services password on the local server |
 | `.ergo/` | The downloaded Ergo server and its config |

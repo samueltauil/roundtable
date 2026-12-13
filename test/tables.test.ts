@@ -13,6 +13,7 @@ import type { ChannelBot } from "../src/irc/bot.ts";
 import { LessonBook } from "../src/lessons.ts";
 import { Roundtable, nextChangeNumber } from "../src/roundtable.ts";
 import { catalog } from "../src/settings.ts";
+import { loadSeatTemperaments } from "../src/seat-temperaments.ts";
 import { BotPool, MAIN_TABLE, Tables, maxTables, tableChannel, type Connection, type TableLike } from "../src/tables.ts";
 
 /** A fake IRC connection: records joins, parts and quits, and lets a test deliver channel messages. */
@@ -263,9 +264,11 @@ test("a table closed mid-debate posts nothing and emits no state after close", a
   assert.equal(states.length, 0);
 });
 
-test("a temperament attaches to a seat at one table only, and reaches only that table's prompt", async () => {
+test("a temperament attaches to a seat at one table only, is saved per table and squad, and reaches only that table's prompt", async () => {
   const name = catalog()[0]?.name;
   if (!name) return;
+  const dir = mkdtempSync(join(tmpdir(), "rt-temper-"));
+  const file = join(dir, "temperaments.json");
   const prompts: string[] = [];
   const client = {
     createSession: async (o: { systemMessage: unknown }) => {
@@ -278,6 +281,7 @@ test("a temperament attaches to a seat at one table only, and reaches only that 
   const seat = (table: string) => {
     const rt = new Roundtable(cfg, client, recordingView("MediatorBot", `#rt-${table}`, []), async () => new Map(), undefined, { name: table, channel: `#rt-${table}` });
     rt.agents = [new TeamAgent(pm, recordingView("PMBot", `#rt-${table}`, []), cfg, "", () => undefined)];
+    rt.temperamentsFile = file;
     return rt;
   };
   const a = seat("a"), b = seat("b");
@@ -289,6 +293,12 @@ test("a temperament attaches to a seat at one table only, and reaches only that 
   for (const rt of [a, b]) await rt.agents[0].start(client, new Ledger({ members: ["PMBot"] }), new Transcript());
   assert.match(prompts[0], /Temperament at this table/);
   assert.doesNotMatch(prompts[1], /Temperament at this table/);
+  // Saved per table and squad, so a restart (or seating this squad again) brings it back.
+  assert.deepEqual([...loadSeatTemperaments("a", "s", file)], [["pmbot", name]]);
+  assert.equal(loadSeatTemperaments("b", "s", file).size, 0);
+  assert.equal(loadSeatTemperaments("a", "other", file).size, 0);
   a.setTemperament("PMBot");
   assert.equal(a.state().members[0].temperament, undefined);
+  assert.equal(loadSeatTemperaments("a", "s", file).size, 0);
+  rmSync(dir, { recursive: true, force: true });
 });

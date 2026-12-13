@@ -63,7 +63,8 @@ Every run writes a folder with the decision record and the OpenSpec change. Shar
 
 ```text
 runs/<timestamp>-<slug>/
-  decision.md                         decision record, including the spec and gate status
+  run.json                            table, squad, model and seats, with each seat's temperament
+  decision.md                         decision record, including the spec, gate status and temperaments
   transcript.jsonl                    every channel line
   features/<capability>.feature       Gherkin, tagged @001-US2-AS1 @001-FR-002 (@edge-case for edge cases)
   openspec/changes/add-<capability>/
@@ -72,6 +73,8 @@ runs/<timestamp>-<slug>/
     tasks.md                          one section per owner with their first step, plus the gates
     readiness.md                      capabilities, questions, edge cases, Decision: ready | not ready, measures
 ```
+
+`run.json` is written when the run starts, so it records the temperament each seat actually argued with. Comparing runs with the same task and different temperaments, or the same temperament on different seats, shows whether a temperament helps.
 
 To check a run yourself, `cd` into its folder and run `npx openspec validate --all --strict`. For a task that came from a GitHub issue, `!publish` (or **Post decision to issue** in the web client) posts the decision and the spec, including the Gherkin, as a comment on the issue.
 
