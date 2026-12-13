@@ -360,8 +360,8 @@
   .seat-line .sl-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .seat-line b { color: var(--text); font-weight: 600; }
   .seat-line .sl-n { font: 600 11px var(--mono); color: var(--dim); margin-left: 4px; }
-  .seat-line .link { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; }
-  .seat-line .link:hover, .seat-line .link:focus-visible { text-decoration: underline; }
+  .seat-line .link, .tm .link, .tc-meta + .link { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; }
+  .seat-line .link:hover, .seat-line .link:focus-visible, .tm .link:hover, .tm .link:focus-visible, .tc-meta + .link:hover, .tc-meta + .link:focus-visible { text-decoration: underline; }
   .team-ask { display: flex; gap: 8px; margin-top: 10px; }
   .team-ask input { flex: 1; background: var(--inset); border: 1px solid var(--border); border-radius: 4px; padding: 9px 12px; font-size: 14px; }
   .teamcard { max-width: 1600px; margin: 20px auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; box-shadow: var(--shadow); }
@@ -529,30 +529,33 @@
   .pr-step.bad .d { color: #ff9b94; }
   .restart { font-size: 12.5px; color: #a9c8ff; background: var(--blue-bg); border-radius: 4px; padding: 8px 10px; line-height: 1.5; }
   .restart code { color: #cfe0ff; }
-  .tp-seat { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-  .tp-seat:first-child { padding-top: 0; }
-  .tp-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-  .tp-top .nk { font-size: 13px; }
-  .tp-top .ro { color: var(--muted); font-size: 13px; }
-  .tp-top .sq { margin-left: auto; color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
-  .tp-traits { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .trait { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; color: var(--text); background: var(--chip); border: 1px solid var(--border-strong); border-radius: 2px; padding: 2px 2px 2px 8px; max-width: 100%; }
-  .trait > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .trait button { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: none; color: var(--dim); padding: 0; border-radius: 2px; flex: none; }
-  .trait button:hover { color: #ffb3ad; background: var(--red-bg); }
-  .trait button .ic { width: 11px; height: 11px; }
-  .tp-none { color: var(--dim); font-size: 12.5px; }
-  .tp-add { font-size: 12.5px; padding: 2px 8px; border: 1px dashed var(--border-strong); border-radius: 2px; background: none; color: var(--muted); }
-  .tp-add:hover { color: var(--text); border-color: var(--muted); }
-  .tp-pick { display: grid; gap: 8px; background: var(--inset); border: 1px solid var(--border); border-radius: var(--r); padding: 10px; }
-  .tp-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-  .preset { font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--border-strong); border-radius: 2px; background: var(--card); color: var(--text); }
-  .preset:hover:not([disabled]) { border-color: var(--brand); color: var(--brand); }
-  .preset[disabled] { opacity: .4; cursor: default; }
-  .tp-custom { display: flex; gap: 8px; }
-  .tp-custom input { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--border-strong); border-radius: 4px; padding: 6px 10px; font-size: 13px; color: var(--text); }
-  .tp-hint { color: var(--dim); font-size: 11.5px; }
-  .mem { display: grid; grid-template-columns: 13ch 1fr auto; gap: 12px; align-items: center; min-height: 28px; padding: 2px 0; }
+  .tc-list { display: grid; border: 1px solid var(--border); border-radius: var(--r); }
+  .tc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--border); }
+  .tc-row:first-child { border-top: 0; }
+  .tc-name { display: block; font: 600 13px var(--mono); color: var(--text); line-height: 20px; }
+  .tc-desc { display: block; color: var(--muted); font-size: 12.5px; line-height: 18px; }
+  .tc-acts { display: flex; gap: 2px; }
+  .tc-acts button { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); padding: 0; }
+  .tc-acts button:hover, .tc-acts button:focus-visible { color: var(--text); border-color: var(--border-strong); }
+  .tc-acts button.del:hover, .tc-acts button.del:focus-visible { color: #ffb3ad; border-color: var(--red); background: var(--red-bg); }
+  .tc-acts .ic { width: 13px; height: 13px; }
+  .tc-form { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--inset); }
+  .tc-form:first-child { border-top: 0; }
+  .tc-form input { background: var(--card); border: 1px solid var(--border-strong); border-radius: 2px; padding: 6px 10px; font-size: 13px; color: var(--text); min-width: 0; }
+  .tc-form input[name="name"] { font-family: var(--mono); font-weight: 600; max-width: 260px; }
+  .tc-form .tc-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .tc-empty { padding: 14px 12px; color: var(--dim); font-size: 12.5px; }
+  .tc-meta { color: var(--dim); font-size: 12px; }
+  .tm { margin-top: 8px; margin-left: 12px; border: 1px solid var(--border); border-left: 2px solid var(--border-strong); border-radius: 2px; background: var(--inset); }
+  .tm-row { display: grid; grid-template-columns: 14ch minmax(0, 1fr) 210px; gap: 12px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--border); }
+  .tm-row:first-child { border-top: 0; }
+  .tm-row .nk { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  .tm-row .ro { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tm-row select { width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border-strong); border-radius: 2px; padding: 4px 8px; font-size: 12.5px; }
+  .tm-row select.set { border-color: var(--brand); color: var(--brand); }
+  .tm-foot { display: flex; gap: 12px; align-items: center; padding: 7px 10px; border-top: 1px solid var(--border); color: var(--dim); font-size: 12px; }
+  .tm-foot .link { margin-left: auto; }
+  @media (max-width: 720px) { .tm-row { grid-template-columns: 12ch minmax(0, 1fr); } .tm-row .ro { display: none; } }
   .mem .nk { font-size: 12.5px; }
   .mem .mn { font-weight: 650; font-size: 13.5px; } .mem .md { color: var(--muted); font-size: 12.5px; }
   .skills { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -693,6 +696,7 @@ const STATUS = {
 const ICON = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   veto: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
   person: '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.9-3.9 3.7-6 7.2-6s6.3 2.1 7.2 6"/>',
@@ -869,7 +873,7 @@ function switchTable(name, quiet = false) {
   if (changed || !quiet) {
     state = boards.get(current) ?? null;
     prev = new Map(); prevReqs = new Map(); openItems.clear();
-    showHero = false; notReadyOpen = false; chosenSquad = null; catalogFor = ""; view = "debate"; autoSpecFor = null;
+    showHero = false; notReadyOpen = false; chosenSquad = null; pendingTemper = new Map(); catalogFor = ""; view = "debate"; autoSpecFor = null;
     renderLog(); renderBoard(); renderPlugins();
   }
   $("chan").textContent = curChannel();
@@ -1463,6 +1467,7 @@ $("plugins").addEventListener("click", ev => {
 function pickSquad(id) {
   const seated = state?.squad?.name;
   chosenSquad = chosenSquad === id || id === seated ? null : id;
+  pendingTemper = new Map();
   renderBoard();
 }
 function squadName(id) {
@@ -1473,15 +1478,46 @@ function squadTeam(id, s) {
   return catalog?.squads?.[id]?.team?.map((m) => m.nick) ?? pm.insp[id]?.agents?.map((a) => a.name) ?? [];
 }
 /** One quiet line under the task input: who sits at the selected table, or who will after a pick. */
+/** Temperaments wait here for a squad that isn't seated yet; they're sent with !temper right after !squad. */
+let temps = null, temperOpen = false, pendingTemper = new Map();
+async function loadTemps() {
+  try { temps = (await (await fetch("/api/settings")).json()).temperaments ?? []; } catch { temps = []; }
+  renderBoard();
+}
+/** The seats the panel edits: the chosen squad's if one is picked, else the seated one's (with their current temperament). */
+function temperSeats(s) {
+  const seated = s?.squad?.name ?? curTable()?.squad?.name;
+  if (chosenSquad && chosenSquad !== seated) {
+    const team = catalog?.squads?.[chosenSquad]?.team ?? squadTeam(chosenSquad, s).map((n) => ({ nick: n }));
+    return team.map((m) => ({ nick: m.nick, role: m.role, veto: m.veto, color: m.color, temperament: pendingTemper.get(m.nick) }));
+  }
+  return (s?.members ?? []).map((m) => ({ nick: m.nick, role: m.role, veto: m.veto, color: m.color, temperament: m.temperament }));
+}
+function temperToggle(s) {
+  const seats = temperSeats(s);
+  if (!seats.length) return "";
+  const n = seats.filter((m) => m.temperament).length;
+  return ` · <button class="link" data-temper aria-expanded="${temperOpen}">Temperaments</button><span class="sl-n">${n}/${seats.length}</span>`;
+}
+function temperPanel(s) {
+  if (!temperOpen) return "";
+  const seats = temperSeats(s);
+  if (!seats.length) return "";
+  if (!temps) { loadTemps(); return `<div class="tm"><div class="tm-foot">Loading the temperament catalog</div></div>`; }
+  const opt = (m) => `<option value="">Plays the role as written</option>${temps.map((t) => `<option value="${esc(t.name)}" title="${esc(t.description)}" ${t.name === m.temperament ? "selected" : ""}>${esc(t.name)}</option>`).join("")}`;
+  const tip = (m) => temps.find((t) => t.name === m.temperament)?.description ?? "No temperament: the agent argues as its profile says";
+  return `<div class="tm" role="group" aria-label="Temperament per seat, at this table only">${seats.map((m) => `<div class="tm-row">${nick(m.nick, m.veto ? "%" : "+", m.color ?? color(m.nick))}<span class="ro">${esc(m.role ?? "")}</span><select data-temper-seat="${esc(m.nick)}" class="${m.temperament ? "set" : ""}" title="${esc(tip(m))}" aria-label="Temperament for ${esc(m.nick)}">${opt(m)}</select></div>`).join("")}
+    <div class="tm-foot"><span>One per seat, at this table only. Applies from the next debate.</span><button class="link" data-open-catalog>Edit catalog</button></div></div>`;
+}
 function pickNote(s) {
   const seated = s?.squad?.name ?? curTable()?.squad?.name;
   const seatedLabel = s?.squad?.label ?? curTable()?.squad?.label ?? (seated ? squadName(seated) : "");
   const count = (id) => { const n = squadTeam(id, s).length; return n ? ` <span class="sl-n">${n} seats</span>` : ""; };
   if (chosenSquad && chosenSquad !== seated) {
     const installed = !!catalog?.squads?.[chosenSquad];
-    return `<div class="seat-line on" title="${installed ? "Takes the seats" : "Installed and seated"} when you start the debate">${ic("table")}<span class="sl-txt">Next squad: <b>${esc(squadName(chosenSquad))}</b>${count(chosenSquad)}${seated ? ` · replaces ${esc(seatedLabel)}` : ""} · <button class="link" data-unpick>Undo</button></span></div>`;
+    return `<div class="seat-line on" title="${installed ? "Takes the seats" : "Installed and seated"} when you start the debate">${ic("table")}<span class="sl-txt">Next squad: <b>${esc(squadName(chosenSquad))}</b>${count(chosenSquad)}${seated ? ` · replaces ${esc(seatedLabel)}` : ""} · <button class="link" data-unpick>Undo</button>${temperToggle(s)}</span></div>${temperPanel(s)}`;
   }
-  return seated ? `<div class="seat-line">${ic("table")}<span class="sl-txt">Squad: <b>${esc(seatedLabel)}</b>${count(seated)} · <button class="link" data-goto-squads>change below</button></span></div>` : "";
+  return seated ? `<div class="seat-line">${ic("table")}<span class="sl-txt">Squad: <b>${esc(seatedLabel)}</b>${count(seated)} · <button class="link" data-goto-squads>change below</button>${temperToggle(s)}</span></div>${temperPanel(s)}` : "";
 }
 
 function squadCards(s) {  if (!catalog) return `<div class="thinking">Loading squads</div>`;
@@ -1557,7 +1593,7 @@ function renderBoard() {
   learn(s.members);
   $("squadlabel").textContent = s.squad ? `· ${s.squad.label}` : "";
   const squadKey = `${s.squad?.name}|${s.design?.squad ?? ""}`;
-  if (squadKey !== catalogFor) { catalogFor = squadKey; chosenSquad = null; loadCatalog(); loadMarket(); }
+  if (squadKey !== catalogFor) { catalogFor = squadKey; chosenSquad = null; pendingTemper = new Map(); loadCatalog(); loadMarket(); }
   const gateDone = s.spec?.gate?.decision;
   const label = s.phase === "design" ? "Building a squad" : !s.task ? "Task" : s.phase === "spec" ? "Writing the spec" : s.phase === "done" ? (s.spec && !gateDone ? "Waiting for your Ready to build call" : "Decided") : "Debating";
   $("task").innerHTML = `<div class="label">${label}</div><div class="title">${s.phase === "design" ? esc(s.design?.request ?? "") : s.task ? esc(s.task.title) : "Waiting for a task"}${s.task?.url ? `<a href="${esc(s.task.url)}" target="_blank" rel="noopener">${esc(s.task.ref)} ↗</a>` : ""}</div>`;
@@ -1706,7 +1742,8 @@ function setUsers(list) {
   const ms = (list ?? []).map((u) => (typeof u === "string" ? { nick: u, modes: [] } : { nick: u.nick, modes: u.modes ?? [] }));
   const rank = (m) => (m.modes.some((x) => "qao".includes(x)) ? 0 : m.modes.some((x) => "hv".includes(x)) ? 1 : 2);
   const veto = (m) => rank(m) === 1 && m.modes.includes("h");
-  const tip = (m) => `${m.nick}${rank(m) === 0 ? " · @ moderator" : veto(m) ? " · % seated, can veto" : rank(m) === 1 ? " · + seated" : ms.some((x) => x.modes.includes("v")) ? " · watching" : ""}`;
+  const temper = (m) => { const t = state?.members?.find((x) => x.nick === m.nick)?.temperament; return t ? ` · temperament: ${t}` : ""; };
+  const tip = (m) => `${m.nick}${rank(m) === 0 ? " · @ moderator" : veto(m) ? " · % seated, can veto" : rank(m) === 1 ? " · + seated" : ms.some((x) => x.modes.includes("v")) ? " · watching" : ""}${temper(m)}`;
   const px = (m) => (rank(m) === 0 ? "@" : veto(m) ? "%" : rank(m) === 1 ? "+" : "");
   const one = (m) => `<span class="nk ${rank(m) === 0 ? "op" : veto(m) ? "vt" : ""}" style="--c:${color(m.nick)}" title="${esc(tip(m))}"><b>${px(m)}</b>${esc(m.nick)}</span>`;
   if (!ms.some((m) => m.modes.includes("v"))) {
@@ -1799,7 +1836,9 @@ es.onmessage = (m) => {
     if (name !== current) { renderTables(); return; }
     if (e.state && state && e.state.task?.title !== state.task?.title) prev = new Map();
     if (e.state && e.state.phase === "opening" && state?.phase !== "opening") showHero = false;
+    const tsig = (b) => (b?.members ?? []).map((m) => m.temperament ?? "").join("|");
     state = e.state; renderBoard(); renderPlugins();
+    if (tsig(old) !== tsig(e.state)) setUsers(chanOf(curChannel()).users);
     if (old?.phase !== e.state?.phase || old?.squad?.name !== e.state?.squad?.name) renderTables();
   } else if (e.type === "status") {
     me = e.nick;
@@ -1858,7 +1897,9 @@ document.addEventListener("click", (ev) => {
     openItems.has(id) ? openItems.delete(id) : openItems.add(id);
     renderBoard();
   } else if (t.dataset.squad || t.dataset.plugin) { pickSquad(t.dataset.squad || t.dataset.plugin); }
-  else if (t.dataset.unpick !== undefined) { chosenSquad = null; renderBoard(); }
+  else if (t.dataset.unpick !== undefined) { chosenSquad = null; pendingTemper = new Map(); renderBoard(); }
+  else if (t.dataset.temper !== undefined) { temperOpen = !temperOpen; if (temperOpen && !temps) loadTemps(); renderBoard(); }
+  else if (t.dataset.openCatalog !== undefined) openSettings("temperament");
   else if (t.dataset.gotoSquads !== undefined) $("squad-picks")?.scrollIntoView({ behavior: "smooth", block: "start" });
   else if (t.dataset.pmOpen) openPlugins(["markets", "local"].includes(t.dataset.pmOpen) ? t.dataset.pmOpen : "plugins");
   else if (t.dataset.item) {
@@ -1881,6 +1922,14 @@ document.addEventListener("click", (ev) => {
   else if (t.dataset.tab) { activeTab = t.dataset.tab; renderBoard(); $("start-input")?.focus(); }
   else if (t.dataset.example) { $("start-input").value = t.dataset.example; $("start-input").focus(); }
 });
+document.addEventListener("change", (ev) => {
+  const sel = ev.target.closest?.("[data-temper-seat]");
+  if (!sel) return;
+  const n = sel.dataset.temperSeat, v = sel.value;
+  const seated = state?.squad?.name ?? curTable()?.squad?.name;
+  if (chosenSquad && chosenSquad !== seated) { if (v) pendingTemper.set(n, v); else pendingTemper.delete(n); renderBoard(); }
+  else say(`!temper ${n} ${v || "none"}`);
+});
 document.addEventListener("submit", (ev) => {
   ev.preventDefault();
   if (ev.target.id === "tbl-form") { openTable(); return; }
@@ -1890,6 +1939,8 @@ document.addEventListener("submit", (ev) => {
     const squad = chosenSquad && chosenSquad !== state?.squad?.name ? chosenSquad : null;
     (async () => {
       if (squad) await say(`!squad ${squad}`);
+      if (squad) for (const [n, name] of pendingTemper) await say(`!temper ${n} ${name}`);
+      pendingTemper = new Map();
       await say(`${activeTab === "issue" ? "!issue" : "!task"} ${v}`);
     })();
     showHero = false;
@@ -1957,14 +2008,14 @@ $("open-settings").insertAdjacentHTML("afterbegin", ic("gear"));
 $("open-settings").onclick = () => openSettings();
 
 /* ---------- Settings: connection, temperaments, debate ---------- */
-const st = { open: false, tab: "connection", data: null, msg: null, probe: null, testing: false, saving: false, pick: null, clearPw: false };
+const st = { open: false, tab: "connection", data: null, msg: null, probe: null, testing: false, saving: false, edit: null, clearPw: false };
 const FIELD_LABEL = { host: "server", port: "port", tls: "TLS", channel: "channel", nickSuffix: "nick suffix", password: "server password", sasl: "SASL account", maxRounds: "rounds", typingDelay: "typing delay", reflect: "reflection", learn: "lessons", model: "model" };
 async function loadSettings() {
   try { st.data = await (await fetch("/api/settings")).json(); } catch (e) { st.msg = { kind: "err", text: `Could not load settings: ${e.message}` }; }
 }
 async function openSettings(tab) {
   if (typeof tab === "string") st.tab = tab;
-  st.open = true; st.msg = null; st.probe = null; st.pick = null; st.clearPw = false;
+  st.open = true; st.msg = null; st.probe = null; st.edit = null; st.clearPw = false;
   renderSettings();
   $("settings").showModal();
   await loadSettings();
@@ -2022,21 +2073,14 @@ function connectionTab() {
   </form>`;
 }
 function temperamentTab() {
-  const d = st.data, traits = d.settings.traits ?? {};
-  const seat = (m) => {
-    const list = traits[m.nick.toLowerCase()] ?? [];
-    const open = st.pick === m.nick;
-    const preset = (p) => `<button type="button" class="preset" data-st="add-trait" data-nick="${esc(m.nick)}" data-trait="${esc(p.name)}" title="${esc(p.line)}" ${list.some((t) => t.toLowerCase() === p.name.toLowerCase()) || list.length >= d.limits.traits ? "disabled" : ""}>${esc(p.name)}</button>`;
-    return `<div class="tp-seat">
-      <div class="tp-top">${nick(m.nick, "", m.color ?? color(m.nick))}<span class="ro">${esc(m.role)}</span><span class="sq" title="${esc(m.squads.join(", "))}">${esc(m.squads.join(" · "))}</span></div>
-      <div class="tp-traits">${list.map((t, i) => { const p = d.presets.find((x) => x.name.toLowerCase() === t.toLowerCase()); return `<span class="trait" title="${esc(p?.line ?? t)}"><span>${esc(t)}</span><button type="button" data-st="del-trait" data-nick="${esc(m.nick)}" data-i="${i}" aria-label="Remove ${esc(t)}">${ic("x")}</button></span>`; }).join("")}${list.length ? "" : `<span class="tp-none">Plays the role as written</span>`}${list.length < d.limits.traits ? `<button type="button" class="tp-add" data-st="pick" data-nick="${esc(m.nick)}" aria-expanded="${open}">${open ? "Done" : "+ Add"}</button>` : ""}</div>
-      ${open ? `<div class="tp-pick"><div class="tp-presets">${d.presets.map(preset).join("")}</div><form class="tp-custom" data-nick="${esc(m.nick)}"><input name="t" maxlength="${d.limits.length}" placeholder="Or describe it, for example: hates meetings that could be a message" aria-label="Your own trait for ${esc(m.nick)}"><button class="btn mini" type="submit">Add</button></form><div class="tp-hint">Up to ${d.limits.traits} per seat. Hover a preset to see what it asks for.</div></div>` : ""}
-    </div>`;
-  };
+  const d = st.data, list = d.temperaments, L = d.limits;
+  const form = (t, i) => `<form class="tc-form" data-i="${i}"><input name="name" required maxlength="${L.name}" value="${esc(t?.name ?? "")}" placeholder="Short name" aria-label="Name"><input name="description" required maxlength="${L.description}" value="${esc(t?.description ?? "")}" placeholder="How the seat argues, in the second person. For example: You ask what happens if..." aria-label="Description"><div class="tc-btns"><button type="button" class="btn" data-st="tc-cancel">Cancel</button><button type="submit" class="btn primary" ${st.saving ? "disabled" : ""}>${t ? "Save" : "Add"}</button></div></form>`;
+  const row = (t, i) => st.edit === i ? form(t, i) : `<div class="tc-row"><div><span class="tc-name">${esc(t.name)}</span><span class="tc-desc">${esc(t.description)}</span></div><div class="tc-acts"><button type="button" data-st="tc-edit" data-i="${i}" title="Edit" aria-label="Edit ${esc(t.name)}">${ic("pencil")}</button><button type="button" class="del" data-st="tc-del" data-i="${i}" title="Remove" aria-label="Remove ${esc(t.name)}">${ic("x")}</button></div></div>`;
   return `<div class="set-sec">
-    <p>A temperament is how you want a seat to argue at your tables: a curious QA, a PM who validates, a security engineer who avoids late-Friday changes. The plugin's agent profile still says who each agent is. Temperaments are a local layer on top, saved on this machine and never written into the plugin. They apply from the next debate.</p>
+    <p>A temperament is how a seat argues: a curious QA, a PM who validates, a security engineer who avoids late-Friday changes. Curate them here, then give a seat one at a table: Temperaments under the task box, or <code class="mono">!temper &lt;nick&gt; &lt;name&gt;</code> in the channel. One per seat, per table. The plugin is never changed.</p>
     ${st.msg ? `<div class="pm-msg ${st.msg.kind}">${esc(st.msg.text)}</div>` : ""}
-    <div>${d.seats.length ? d.seats.map(seat).join("") : `<p class="tp-none">Install a squad first; its seats show up here.</p>`}</div>
+    <div class="tc-list">${list.map(row).join("")}${st.edit === "new" ? form(null, "new") : ""}${!list.length && st.edit !== "new" ? `<div class="tc-empty">The catalog is empty. Seats play their roles as written.</div>` : ""}</div>
+    <div class="set-acts"><button type="button" class="btn" data-st="tc-new" ${st.edit !== null || list.length >= L.temperaments ? "disabled" : ""}>+ New temperament</button><span class="sp"></span><span class="tc-meta">${d.starter ? "Starter catalog" : `${list.length} of ${L.temperaments}`}</span>${d.starter ? "" : ` <button type="button" class="link" data-st="tc-reset">Restore starter catalog</button>`}</div>
   </div>`;
 }
 function debateTab() {
@@ -2086,11 +2130,11 @@ async function saveSettings(body, ok) {
   catch (e) { st.msg = { kind: "err", text: e.message }; }
   st.saving = false; renderSettings();
 }
-async function saveTraits(nickName, list) {
-  try { st.data = await post("/api/settings", { traits: { [nickName]: list } }); st.msg = { kind: "ok", text: `${nickName}: ${list.length ? list.join(", ") : "plays the role as written"}. Applies from the next debate.` }; }
+async function saveCatalog(list, ok) {
+  st.saving = true; renderSettings();
+  try { st.data = await post("/api/settings", { temperaments: list }); st.msg = { kind: "ok", text: ok }; st.edit = null; temps = st.data.temperaments; renderBoard(); }
   catch (e) { st.msg = { kind: "err", text: e.message }; }
-  renderSettings();
-  $("settings").querySelector(`.tp-custom[data-nick="${CSS.escape(nickName)}"] input`)?.focus();
+  st.saving = false; renderSettings();
 }
 $("settings").addEventListener("click", async (ev) => {
   if (ev.target === $("settings") && ev.clientX < $("settings").getBoundingClientRect().left) return closeSettings();
@@ -2098,7 +2142,7 @@ $("settings").addEventListener("click", async (ev) => {
   if (!t) return;
   const act = t.dataset.st, d = st.data;
   if (act === "close") closeSettings();
-  else if (act === "tab") { st.tab = t.dataset.id; st.msg = null; st.pick = null; renderSettings(); }
+  else if (act === "tab") { st.tab = t.dataset.id; st.msg = null; st.edit = null; renderSettings(); }
   else if (act === "clear-pw") { st.clearPw = true; renderSettings(); }
   else if (act === "test") {
     const p = connectionPayload();
@@ -2119,21 +2163,28 @@ $("settings").addEventListener("click", async (ev) => {
     for (const k of Object.keys(debate)) if (lockOf(`debate.${k}`)) delete debate[k];
     await saveSettings({ debate, ...(lockOf("model") ? {} : { model: formVal(f, "model").value.trim() }) }, "Debate settings saved.");
   }
-  else if (act === "pick") { st.pick = st.pick === t.dataset.nick ? null : t.dataset.nick; st.msg = null; renderSettings(); $("settings").querySelector(".tp-custom input")?.focus(); }
-  else if (act === "add-trait" || act === "del-trait") {
-    const n = t.dataset.nick, cur = [...(d.settings.traits?.[n.toLowerCase()] ?? [])];
-    if (act === "add-trait") cur.push(t.dataset.trait); else cur.splice(Number(t.dataset.i), 1);
-    saveTraits(n, cur);
+  else if (act === "tc-new" || act === "tc-edit") {
+    st.edit = act === "tc-new" ? "new" : Number(t.dataset.i); st.msg = null; renderSettings();
+    $("settings").querySelector(".tc-form input")?.focus();
   }
+  else if (act === "tc-cancel") { st.edit = null; renderSettings(); }
+  else if (act === "tc-del") {
+    const i = Number(t.dataset.i), gone = d.temperaments[i];
+    await saveCatalog(d.temperaments.filter((_, j) => j !== i), `Removed ${gone.name}. Seats that had it play their roles as written from the next debate.`);
+  }
+  else if (act === "tc-reset") await saveCatalog(d.defaults, "Restored the starter catalog.");
 });
 $("settings").addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const f = ev.target.closest(".tp-custom");
+  const f = ev.target.closest(".tc-form");
   if (!f) return;
-  const v = f.elements.t.value.trim();
-  if (!v) return f.elements.t.focus();
-  const n = f.dataset.nick;
-  saveTraits(n, [...(st.data.settings.traits?.[n.toLowerCase()] ?? []), v]);
+  const name = f.elements.name.value.trim().replace(/\s+/g, " "), description = f.elements.description.value.trim().replace(/\s+/g, " ");
+  if (!name) return f.elements.name.focus();
+  if (!description) return f.elements.description.focus();
+  const list = [...st.data.temperaments], i = f.dataset.i === "new" ? -1 : Number(f.dataset.i);
+  if (list.some((t, j) => j !== i && t.name.toLowerCase() === name.toLowerCase())) { st.msg = { kind: "err", text: `There is already a temperament named ${name}.` }; renderSettings(); return; }
+  if (i < 0) list.push({ name, description }); else list[i] = { name, description };
+  saveCatalog(list, i < 0 ? `Added ${name}.` : `Saved ${name}.`);
 });
 $("settings").addEventListener("cancel", (ev) => { ev.preventDefault(); closeSettings(); });
 renderBoard();

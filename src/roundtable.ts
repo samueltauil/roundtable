@@ -12,6 +12,7 @@ import { SpecDraft, type GateValue, type SpecState } from "./spec.ts";
 import { designSquad, type SquadDesign } from "./squad-designer.ts";
 import { Floor, mentioned, toSquad, type Ask } from "./dialogue.ts";
 import { Transcript, type Line } from "./transcript.ts";
+import { findTemperament, readSettings } from "./settings.ts";
 import type { Task } from "./task.ts";
 import { MAIN_TABLE } from "./tables.ts";
 
@@ -65,7 +66,7 @@ export interface BoardState {
   maxRounds: number;
   task?: { title: string; url?: string; ref?: string };
   squad: { name: string; label: string; description?: string };
-  members: { nick: string; role: string; veto: boolean; short?: string; color?: string; lessons: number }[];
+  members: { nick: string; role: string; veto: boolean; short?: string; color?: string; lessons: number; temperament?: string }[];
   majority: number;
   mindsChanged: number;
   items: {
@@ -143,6 +144,8 @@ export class Roundtable {
   /** People's questions to seats that wait for the next point where the seat can answer. */
   private readonly asks = new Map<string, Ask>();
   private squadPick = 0;
+  /** Temperaments attached to seats at this table only (lowercased nick to catalog name). Cleared when the squad changes. */
+  private readonly temperaments = new Map<string, string>();
   private idleAnswers: Promise<void> = Promise.resolve();
   private readonly sinks: ((l: Line) => void)[] = [];
   private readonly stateListeners: ((s: BoardState) => void)[] = [];
@@ -207,6 +210,7 @@ export class Roundtable {
     const cfg = selectSquad(loadConfig(), name);
     const bots = await this.botPool(cfg.team);
     this.checkOpen();
+    if (cfg.squad !== this.cfg.squad) this.temperaments.clear();
     this.cfg = cfg;
     this.roster = cfg.team
       .map((m) => `- ${m.nick}: ${m.role}${m.veto ? " (holds a veto)" : ""}`)
@@ -224,11 +228,28 @@ export class Roundtable {
         ),
     );
     for (const a of this.agents) {
+      a.temperament = this.temperaments.get(a.nick.toLowerCase());
       a.lessons = this.learning ? this.lessonBook : undefined;
       a.onLesson = (nick, l, merged) => this.noteLesson(nick, l, merged);
     }
     this.countLessons();
     this.emit();
+  }
+
+  /**
+   * Attaches a catalog temperament to one seat at this table, or clears it (no name). The seat's next Copilot
+   * session picks it up, so it applies from the next debate. Returns the seat's nick and the catalog name.
+   */
+  setTemperament(nick: string, name?: string): { nick: string; temperament?: string } {
+    const agent = this.agents.find((a) => a.nick.toLowerCase() === nick.toLowerCase());
+    if (!agent) throw new Error(`${nick} is not in this squad`);
+    const t = name?.trim() ? findTemperament(name) : undefined;
+    if (name?.trim() && !t) throw new Error(`there is no temperament named "${name.trim()}" in the catalog (see !temper)`);
+    if (t) this.temperaments.set(agent.nick.toLowerCase(), t.name);
+    else this.temperaments.delete(agent.nick.toLowerCase());
+    agent.temperament = t?.name;
+    this.emit();
+    return { nick: agent.nick, temperament: t?.name };
   }
 
   private countLessons(): void {
@@ -269,7 +290,12 @@ export class Roundtable {
 
   state(): BoardState {
     const l = this.ledger;
-    const members = this.cfg.team.map((m) => ({ nick: m.nick, role: m.role, veto: m.veto, short: m.short, color: m.color, lessons: this.lessonCounts.get(m.nick) ?? 0 }));
+    const settings = this.temperaments.size ? readSettings() : undefined;
+    const temperamentOf = (nick: string) => {
+      const name = this.temperaments.get(nick.toLowerCase());
+      return name && settings ? findTemperament(name, settings)?.name : undefined;
+    };
+    const members = this.cfg.team.map((m) => ({ nick: m.nick, role: m.role, veto: m.veto, short: m.short, color: m.color, lessons: this.lessonCounts.get(m.nick) ?? 0, temperament: temperamentOf(m.nick) }));
     const items = l
       ? [...l.items.values()].map((i) => {
           const c = l.counts(i);

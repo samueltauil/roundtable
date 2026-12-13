@@ -79,7 +79,7 @@ An agent's behavior comes in three layers, from most portable to most local:
 
 1. **Profile**: the plugin's `.agent.md`, written by the plugin author. It works in every Copilot client.
 2. **Brief**: the seating plan's `brief`, written by the squad author. Only roundtable reads it.
-3. **Temperament**: set in **Settings > Temperament** by whoever runs the tables, for example a curious QA or a security engineer who avoids late-Friday changes. It is saved on this machine only, never written into the plugin, and applies from the next debate. To share one, put it in a squad's brief instead.
+3. **Temperament**: one per seat, per table, picked from a catalog curated in **Settings > Temperament**, for example a curious QA or a security engineer who avoids late-Friday changes. Attach it under the task box or with `!temper <nick> <name>`. The same squad can argue differently at two tables. It is never written into the plugin, it applies from the next debate, and it is cleared when the table switches squads. To share a behavior with everyone who installs the squad, put it in the squad's brief instead.
 
 Without a plan, roundtable seats up to six agents that models can invoke (skipping `disable-model-invocation: true`), gives review, security or compliance agents the veto (at most two), and adds PMBot if no one speaks for the product. A plugin with skills but no agents has nobody to seat, so it can't be a squad.
 

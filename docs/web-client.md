@@ -65,7 +65,9 @@ The chat header lists the channel's members with their IRC prefixes, the same on
 The **Settings** button in the header opens a panel with three tabs. Everything is saved to `.roundtable/settings.json` (git-ignored). A field set by an environment variable is shown locked, with the variable's name.
 
 - **Connection**: server, port, TLS, main channel, nick suffix, a server password and MediatorBot's SASL account. **Test connection** connects with a throwaway nick and reports each step: the socket and TLS, registration, the SASL login, joining the channel and whether the server has the `%` prefix for veto seats. Connection changes apply after restarting `npm start` and `npm run client`; the panel says when a restart is needed.
-- **Temperament**: every seat across your installed squads, with preset traits (Curious, Validates, No late-Friday changes and more) or your own lines, up to six per seat. See [squads](squads.md#squads-as-plugins) for how this layers on the agent's profile.
+- **Temperament**: the catalog of temperaments, each a short name and a one-line description in the second person ("You ask what happens if..."). It starts with a dozen (Curious, Validates, No late-Friday changes and more); add, edit or remove them, or restore the starter set.
+
+To give a seat a temperament, open **Temperaments** on the squad line under the task box. Each seat gets one from the catalog, at the table you're looking at only. If you've picked a different squad, the choices are sent right after it is seated. The channel's member list shows a seat's temperament on hover. The same works in IRC with `!temper <nick> <name>`. See [squads](squads.md#squads-as-plugins) for how this layers on the agent's profile.
 - **Debate**: model, rounds, reflection, lessons and the typing delay.
 
 ## Squads panel

@@ -12,6 +12,7 @@ import { Transcript } from "../src/transcript.ts";
 import type { ChannelBot } from "../src/irc/bot.ts";
 import { LessonBook } from "../src/lessons.ts";
 import { Roundtable, nextChangeNumber } from "../src/roundtable.ts";
+import { catalog } from "../src/settings.ts";
 import { BotPool, MAIN_TABLE, Tables, maxTables, tableChannel, type Connection, type TableLike } from "../src/tables.ts";
 
 /** A fake IRC connection: records joins, parts and quits, and lets a test deliver channel messages. */
@@ -260,4 +261,34 @@ test("a table closed mid-debate posts nothing and emits no state after close", a
   (rt as unknown as { emit(): void }).emit();
   assert.deepEqual(posted, ["PMBot: before close"]);
   assert.equal(states.length, 0);
+});
+
+test("a temperament attaches to a seat at one table only, and reaches only that table's prompt", async () => {
+  const name = catalog()[0]?.name;
+  if (!name) return;
+  const prompts: string[] = [];
+  const client = {
+    createSession: async (o: { systemMessage: unknown }) => {
+      prompts.push(JSON.stringify(o.systemMessage));
+      return { on: () => () => undefined, disconnect: async () => undefined };
+    },
+  } as unknown as CopilotClient;
+  const pm = { ...member("PMBot"), agent: "pm-bot" };
+  const cfg = { irc: { channel: "#roundtable" }, debate: { typingDelay: false }, model: null, mediator: { nick: "MediatorBot" }, squad: "s", squads: {}, team: [pm] } as unknown as Config;
+  const seat = (table: string) => {
+    const rt = new Roundtable(cfg, client, recordingView("MediatorBot", `#rt-${table}`, []), async () => new Map(), undefined, { name: table, channel: `#rt-${table}` });
+    rt.agents = [new TeamAgent(pm, recordingView("PMBot", `#rt-${table}`, []), cfg, "", () => undefined)];
+    return rt;
+  };
+  const a = seat("a"), b = seat("b");
+  assert.deepEqual(a.setTemperament("pmbot", name.toUpperCase()), { nick: "PMBot", temperament: name });
+  assert.equal(a.state().members[0].temperament, name);
+  assert.equal(b.state().members[0].temperament, undefined);
+  assert.throws(() => a.setTemperament("PMBot", "not in the catalog at all"), /no temperament named/);
+  assert.throws(() => a.setTemperament("Nobody", name), /not in this squad/);
+  for (const rt of [a, b]) await rt.agents[0].start(client, new Ledger({ members: ["PMBot"] }), new Transcript());
+  assert.match(prompts[0], /Temperament at this table/);
+  assert.doesNotMatch(prompts[1], /Temperament at this table/);
+  a.setTemperament("PMBot");
+  assert.equal(a.state().members[0].temperament, undefined);
 });

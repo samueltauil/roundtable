@@ -1,6 +1,6 @@
 import { CopilotClient, defineTool, approveAll, type Tool } from "@microsoft/copilot-sdk";
 import type { Config, MemberConfig } from "./config.ts";
-import { traitsPrompt } from "./settings.ts";
+import { temperamentPrompt } from "./settings.ts";
 import { ROOT, loadAgent, loadSkill, loadTeamInstructions, loadTeamSkills } from "./config.ts";
 import type { ChannelBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
@@ -54,6 +54,8 @@ export class TeamAgent {
   canRecommend = false;
   /** Where this agent keeps what it learns across runs; undefined turns learning off. */
   lessons?: LessonBook;
+  /** The catalog temperament attached to this seat at this table, if any. */
+  temperament?: string;
   /** The task being debated, for labeling lessons. */
   taskTitle = "";
   /** Called when the agent keeps a lesson during the retro. */
@@ -80,8 +82,8 @@ export class TeamAgent {
       ? "\n\nYou hold a VETO: you may set blocking=true on an objection. Use it rarely."
       : "\n\nYou do not hold a veto; never set blocking=true.";
     const brief = this.member.brief ? `\n\nIn this squad, the person who formed the squad asked you to: ${this.member.brief}` : "";
-    // Read on every start, so a temperament changed in the web client applies from the next debate.
-    const temperament = traitsPrompt(this.nick);
+    // Read on every start, so a temperament attached in the web client or with !temper applies from the next debate.
+    const temperament = temperamentPrompt(this.temperament);
     const learned = this.lessons?.prompt(this.member) ?? "";
     const skills = loadTeamSkills(this.cfg.squads[this.cfg.squad]?.skills);
     this.session = await client.createSession({

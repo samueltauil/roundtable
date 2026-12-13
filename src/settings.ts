@@ -9,9 +9,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
  * Settings changed in the web client, kept on this machine only (.roundtable/settings.json, git-ignored).
  * They sit between roundtable.config.json and environment variables: config < settings < env.
  *
- * Temperaments are a local layer on top of a squad's agents. The plugin's .agent.md says who an agent is,
- * the squad's seating plan can add a brief, and a temperament is how the people running this table want
- * that seat to behave here. Nothing is written back into the plugin.
+ * Temperaments are a curated catalog kept here. People attach one to a seat at one table (!temper), as a
+ * layer on top of the plugin's .agent.md and the squad's brief, so the same squad can argue a little
+ * differently at two tables. Nothing is written back into the plugin, and the catalog doesn't need to know
+ * which squads are installed.
  */
 export interface Settings {
   irc?: {
@@ -27,29 +28,37 @@ export interface Settings {
   };
   debate?: { maxRounds?: number; typingDelay?: boolean; reflect?: boolean; learn?: boolean };
   model?: string | null;
-  /** Temperament per nick (lowercased): preset names or the person's own lines. */
-  traits?: Record<string, string[]>;
+  /** The temperament catalog. Unset means the built-in starter catalog. */
+  temperaments?: Temperament[];
 }
 
 export const SETTINGS_PATH = join(ROOT, ".roundtable", "settings.json");
 
-export const MAX_TRAITS = 6;
-export const MAX_TRAIT_LENGTH = 140;
+/** A named way of arguing, attached to a seat at one table. */
+export interface Temperament {
+  name: string;
+  /** Second person, as it goes into the seat's prompt: "You ask ...". */
+  description: string;
+}
 
-/** Suggested temperaments. A saved trait that matches a name is expanded to its line in the prompt. */
-export const TRAIT_PRESETS: { name: string; line: string }[] = [
-  { name: "Curious", line: "You ask \"what happens if...\" about every flow and probe assumptions before agreeing." },
-  { name: "Validates", line: "You want evidence, a user quote or a quick test before you accept a claim." },
-  { name: "Skeptical", line: "You challenge optimistic estimates and scope that sneaks in." },
-  { name: "Pragmatic", line: "You prefer the simplest thing that can ship this week." },
-  { name: "Detail-driven", line: "You catch naming, wording and edge-case mistakes others skim past." },
-  { name: "Risk-averse", line: "You weigh what can go wrong before what could go right." },
-  { name: "Customer-first", line: "You tie every argument to a real user's need." },
-  { name: "Data-driven", line: "You ask how success will be measured before agreeing to build." },
-  { name: "No late-Friday changes", line: "You object to risky releases or on-call work late in the week, and plan rollouts for early in the week." },
-  { name: "Concise", line: "You keep every message to one or two sentences." },
-  { name: "Devil's advocate", line: "You argue the other side when the squad agrees too quickly." },
-  { name: "Mentor", line: "You explain trade-offs so newcomers can follow." },
+export const MAX_TEMPERAMENTS = 30;
+export const MAX_NAME = 32;
+export const MAX_DESCRIPTION = 200;
+
+/** The starter catalog, used until someone edits the catalog in Settings. */
+export const DEFAULT_TEMPERAMENTS: Temperament[] = [
+  { name: "Curious", description: "You ask \"what happens if...\" about every flow and probe assumptions before agreeing." },
+  { name: "Validates", description: "You want evidence, a user quote or a quick test before you accept a claim." },
+  { name: "Skeptical", description: "You challenge optimistic estimates and scope that sneaks in." },
+  { name: "Pragmatic", description: "You prefer the simplest thing that can ship this week." },
+  { name: "Detail-driven", description: "You catch naming, wording and edge-case mistakes others skim past." },
+  { name: "Risk-averse", description: "You weigh what can go wrong before what could go right." },
+  { name: "Customer-first", description: "You tie every argument to a real user's need." },
+  { name: "Data-driven", description: "You ask how success will be measured before agreeing to build." },
+  { name: "No late-Friday changes", description: "You object to risky releases or on-call work late in the week, and plan rollouts for early in the week." },
+  { name: "Concise", description: "You keep every message to one or two sentences." },
+  { name: "Devil's advocate", description: "You argue the other side when the squad agrees too quickly." },
+  { name: "Mentor", description: "You explain trade-offs so newcomers can follow." },
 ];
 
 /** Settings fields that environment variables override, so the UI can show them as locked. */
@@ -100,9 +109,20 @@ const compact = <T extends object>(o: T): T | undefined => {
   return Object.keys(out).length ? out : undefined;
 };
 
-export function cleanTrait(t: unknown): string | undefined {
-  // One line, no control characters: it ends up in a system prompt.
-  return str(typeof t === "string" ? t.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ") : t, MAX_TRAIT_LENGTH);
+/** One line, no control characters: it ends up in a system prompt. */
+export function oneLine(t: unknown, max: number): string | undefined {
+  return str(typeof t === "string" ? t.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ") : t, max);
+}
+
+function cleanCatalog(list: unknown): Temperament[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const out: Temperament[] = [];
+  for (const t of list) {
+    const name = oneLine(t?.name, MAX_NAME);
+    const description = oneLine(t?.description, MAX_DESCRIPTION);
+    if (name && description && !out.some((o) => o.name.toLowerCase() === name.toLowerCase())) out.push({ name, description });
+  }
+  return out.slice(0, MAX_TEMPERAMENTS);
 }
 
 /** Keeps only known fields with sane values. Anything else in the file or a request is ignored. */
@@ -114,14 +134,7 @@ export function sanitize(input: unknown): Settings {
     ? { account: str(irc.sasl.account, 60)!, password: String(irc.sasl.password).slice(0, 200) }
     : undefined;
   const debate = s.debate && typeof s.debate === "object" ? s.debate : {};
-  const traits: Record<string, string[]> = {};
-  if (s.traits && typeof s.traits === "object") {
-    for (const [nick, list] of Object.entries(s.traits)) {
-      if (!/^[A-Za-z][\w\-[\]\\`^{}|]{0,29}$/.test(nick) || !Array.isArray(list)) continue;
-      const clean = [...new Set(list.map(cleanTrait).filter((t): t is string => !!t))].slice(0, MAX_TRAITS);
-      if (clean.length) traits[nick.toLowerCase()] = clean;
-    }
-  }
+  const temperaments = cleanCatalog(s.temperaments);
   return compact({
     irc: compact({
       host: str(irc.host, 255)?.replace(/\s/g, ""),
@@ -139,7 +152,7 @@ export function sanitize(input: unknown): Settings {
       learn: bool(debate.learn),
     }),
     model: s.model === null ? undefined : str(s.model, 80),
-    traits: Object.keys(traits).length ? traits : undefined,
+    temperaments,
   }) ?? {};
 }
 
@@ -162,25 +175,24 @@ export function applyChange(cur: Settings, b: Record<string, any>): Settings {
   }
   if (b.debate && typeof b.debate === "object") next.debate = { ...cur.debate, ...b.debate };
   if ("model" in b) next.model = b.model || undefined;
-  if (b.traits && typeof b.traits === "object") {
-    // Nicks are stored lowercased; an empty list removes the seat's temperament.
-    const traits = { ...cur.traits };
-    for (const [nick, list] of Object.entries(b.traits as Record<string, unknown>)) {
-      if (Array.isArray(list) && list.length) traits[nick.toLowerCase()] = list as string[];
-      else delete traits[nick.toLowerCase()];
-    }
-    next.traits = traits;
-  }
+  if (Array.isArray(b.temperaments)) next.temperaments = cleanCatalog(b.temperaments) ?? [];
   return sanitize(next);
 }
 
-/** The temperament section of a seat's system prompt, or "" when none is set for this nick. */
-export function traitsPrompt(nick: string, settings: Settings = readSettings()): string {
-  const list = settings.traits?.[nick.toLowerCase()];
-  if (!list?.length) return "";
-  const lines = list.map((t) => {
-    const p = TRAIT_PRESETS.find((x) => x.name.toLowerCase() === t.toLowerCase());
-    return p ? `- ${p.name}: ${p.line}` : `- ${t}`;
-  });
-  return `\n\n## Temperament at this table\nThe people running this table asked you to argue with this temperament. It shapes how you argue, not your role, your expertise or the debate rules:\n${lines.join("\n")}`;
+/** The catalog in use: the saved one, or the starter catalog until someone edits it. */
+export function catalog(settings: Settings = readSettings()): Temperament[] {
+  return settings.temperaments ?? DEFAULT_TEMPERAMENTS;
+}
+
+/** Finds a catalog entry by name, case-insensitively. */
+export function findTemperament(name: string, settings: Settings = readSettings()): Temperament | undefined {
+  const n = name.trim().toLowerCase();
+  return catalog(settings).find((t) => t.name.toLowerCase() === n);
+}
+
+/** The temperament section of a seat's system prompt, or "" when the seat has none or it left the catalog. */
+export function temperamentPrompt(name: string | undefined, settings: Settings = readSettings()): string {
+  const t = name ? findTemperament(name, settings) : undefined;
+  if (!t) return "";
+  return `\n\n## Temperament at this table\nThe people running this table asked you to argue with this temperament. It shapes how you argue, not your role, your expertise or the debate rules:\n- ${t.name}: ${t.description}`;
 }

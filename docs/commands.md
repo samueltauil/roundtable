@@ -45,6 +45,15 @@ See [squads](squads.md) for details.
 | `!table list` | List open tables, their squads and phases |
 | `!table close <name>` | End the debate at that table and close it (not the main table) |
 
+## Temperaments
+
+| Command | What it does |
+|---|---|
+| `!temper` | List the temperament catalog and which seats at this table have one |
+| `!temper <nick> <name>` | Give a seat at this table one temperament from the catalog; `none` clears it. Applies from the next debate |
+
+A temperament belongs to one seat at one table, so the same squad can argue differently at two tables. Switching the table to another squad clears them. Curate the catalog in the web client's **Settings > Temperament**.
+
 ## Lessons
 
 | Command | What it does |

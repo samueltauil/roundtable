@@ -7,6 +7,7 @@ import { CopilotClient } from "@microsoft/copilot-sdk";
 import { ROOT, loadConfig, persona, type MemberConfig } from "./config.ts";
 import { IrcBot, fmt } from "./irc/bot.ts";
 import { Roundtable } from "./roundtable.ts";
+import { catalog } from "./settings.ts";
 import { BotPool, MAIN_TABLE, Tables, maxTables, tableChannel, type TableEntry } from "./tables.ts";
 import { loadRepoSquad, registerSquad } from "./repo-squad.ts";
 import { addMarketplace, installSquad, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace } from "./marketplace.ts";
@@ -201,6 +202,7 @@ const help = [
   `${fmt.bold("!ready")} [reason]         open the Ready to build gate for the last spec (people only)`,
   `${fmt.bold("!notready")} <reason>      keep the gate closed and say what blocks it`,
   `${fmt.bold("!publish")}                post the last decision and spec as a comment on its issue`,
+  `${fmt.bold("!temper")} [nick name|none]  list the temperament catalog, or attach one to a seat at this table only (none clears it)`,
   `${fmt.bold("!lessons")} [nick]         show what the squad (or one agent) has learned from past debates`,
   `${fmt.bold("!forget")} <nick> [n|all]  drop one lesson (by number) or all of an agent's lessons`,
   `Commands apply to the table of the channel you type them in. Anything else you say is heard by that table's squad. Mention a bot by nick to get its attention.`,
@@ -362,6 +364,30 @@ async function handle(entry: Entry, e: MessageEvent): Promise<void> {
           for (const p of m.catalog.plugins) say(`  ${p.name}@${m.name}${isSquadPlugin(p) ? fmt.green(" (squad)") : ""}: ${p.description ?? ""}`, "notice");
         }
         say("Each squad ships as a Copilot plugin: its custom agents take the seats and its skills are shared. Seat one with !squad <plugin>@<marketplace>.");
+      } catch (err) {
+        say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
+      }
+      return;
+    }
+    case "!temper": {
+      const [who, ...nameParts] = arg.trim().split(/\s+/);
+      if (!who) {
+        const list = catalog();
+        if (!list.length) return void say("The temperament catalog is empty. Add some in the web client: Settings > Temperament.");
+        say(`${list.length} temperaments in the catalog:`, "notice");
+        for (const t of list) say(`  ${fmt.bold(t.name)}: ${t.description}`, "notice");
+        const on = table.state().members.filter((m) => m.temperament);
+        say(on.length ? `At this table: ${on.map((m) => `${m.nick} is ${m.temperament}`).join(", ")}.` : "No seat at this table has a temperament yet. Attach one with !temper <nick> <name>.");
+        return;
+      }
+      const name = nameParts.join(" ");
+      if (!name) return void say("Usage: !temper <nick> <temperament> (or none to clear it)");
+      // A squad switch typed just before (the web client sends !squad then !temper) seats first.
+      await switches.get(entry.name);
+      try {
+        const r = table.setTemperament(who, /^(none|off|clear)$/i.test(name) ? undefined : name);
+        const when = table.running ? " from the next debate" : "";
+        say(r.temperament ? `${r.nick} argues as ${fmt.bold(r.temperament)} at this table${when}.` : `${r.nick} plays the role as written at this table${when}.`);
       } catch (err) {
         say(`${e.nick}: ${(err as Error).message.split("\n")[0]}`);
       }

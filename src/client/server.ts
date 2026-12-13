@@ -7,7 +7,7 @@ import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
 import { contributeSquad, contributionState, contributionTargets, deleteLocalSquad, localSquads, planContribution } from "../local-squads.ts";
-import { MAX_TRAITS, MAX_TRAIT_LENGTH, TRAIT_PRESETS, applyChange, envLocked, readSettings, writeSettings } from "../settings.ts";
+import { DEFAULT_TEMPERAMENTS, MAX_DESCRIPTION, MAX_NAME, MAX_TEMPERAMENTS, applyChange, catalog, envLocked, readSettings, writeSettings } from "../settings.ts";
 import { probeIrc } from "../irc/probe.ts";
 import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
 
@@ -316,24 +316,15 @@ function settingsView() {
   const pick = (c: typeof cfg) => ({ host: c.irc.host, port: c.irc.port, tls: c.irc.tls, channel: c.irc.channel, nickSuffix: c.irc.nickSuffix, password: !!c.irc.password, sasl: c.irc.sasl?.account ?? "", maxRounds: c.debate.maxRounds, typingDelay: c.debate.typingDelay, reflect: c.debate.reflect !== false, learn: c.debate.learn !== false, model: c.model ?? "" });
   const was = pick(cfg), will = pick(now);
   const restart = (Object.keys(was) as (keyof typeof was)[]).filter((k) => was[k] !== will[k]);
-  const seats = new Map<string, { nick: string; role: string; color?: string; squads: string[]; veto: boolean }>();
-  for (const sq of Object.values(now.squads)) {
-    for (const m of sq.team) {
-      const key = m.nick.toLowerCase();
-      const seat = seats.get(key) ?? { nick: m.nick, role: m.role, color: m.color, squads: [], veto: false };
-      seat.squads.push(sq.label);
-      seat.veto ||= m.veto;
-      seats.set(key, seat);
-    }
-  }
   return {
-    settings: { irc: { ...irc, hasPassword: !!password, sasl: sasl ? { account: sasl.account, hasPassword: true } : null }, debate: saved.debate ?? {}, model: saved.model ?? "", traits: saved.traits ?? {} },
+    settings: { irc: { ...irc, hasPassword: !!password, sasl: sasl ? { account: sasl.account, hasPassword: true } : null }, debate: saved.debate ?? {}, model: saved.model ?? "" },
     effective: { ...will, password: undefined, hasPassword: will.password },
     locked: envLocked(),
     restart,
-    presets: TRAIT_PRESETS,
-    limits: { traits: MAX_TRAITS, length: MAX_TRAIT_LENGTH },
-    seats: [...seats.values()].sort((a, b) => a.nick.localeCompare(b.nick)),
+    temperaments: catalog(saved),
+    starter: !saved.temperaments,
+    defaults: DEFAULT_TEMPERAMENTS,
+    limits: { temperaments: MAX_TEMPERAMENTS, name: MAX_NAME, description: MAX_DESCRIPTION },
   };
 }
 
