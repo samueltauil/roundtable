@@ -75,6 +75,12 @@ The seating plan sits in its own file, `roundtable.json`, because the Copilot CL
 
 A squad has 2 to 7 seats and at most two vetoes. Older plans that call the list `team` still load.
 
+An agent's behavior comes in three layers, from most portable to most local:
+
+1. **Profile**: the plugin's `.agent.md`, written by the plugin author. It works in every Copilot client.
+2. **Brief**: the seating plan's `brief`, written by the squad author. Only roundtable reads it.
+3. **Temperament**: set in **Settings > Temperament** by whoever runs the tables, for example a curious QA or a security engineer who avoids late-Friday changes. It is saved on this machine only, never written into the plugin, and applies from the next debate. To share one, put it in a squad's brief instead.
+
 Without a plan, roundtable seats up to six agents that models can invoke (skipping `disable-model-invocation: true`), gives review, security or compliance agents the veto (at most two), and adds PMBot if no one speaks for the product. A plugin with skills but no agents has nobody to seat, so it can't be a squad.
 
 [Agent Plugins](https://agent-plugins.org) 1.0 packages work too, with the same `seats` list in the manifest under `extensions["io.github.samueltauil.roundtable"].squad`. So do other Copilot plugins: `sdlc-agents` from [samueltauil/copilot-plugins](https://github.com/samueltauil/copilot-plugins) seats its architect, developer, orchestrator, planner and tester, who all share its `sdlc-conventions` skill.

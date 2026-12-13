@@ -60,6 +60,14 @@ The pills in the header switch between [tables](tables.md). Each pill shows a ph
 
 The chat header lists the channel's members with their IRC prefixes, the same ones the cards use: `@MediatorBot` moderates, `%` marks seats that can veto and `+` the other seats. Everyone else is counted as "watching"; hover the count to see who.
 
+## Settings
+
+The **Settings** button in the header opens a panel with three tabs. Everything is saved to `.roundtable/settings.json` (git-ignored). A field set by an environment variable is shown locked, with the variable's name.
+
+- **Connection**: server, port, TLS, main channel, nick suffix, a server password and MediatorBot's SASL account. **Test connection** connects with a throwaway nick and reports each step: the socket and TLS, registration, the SASL login, joining the channel and whether the server has the `%` prefix for veto seats. Connection changes apply after restarting `npm start` and `npm run client`; the panel says when a restart is needed.
+- **Temperament**: every seat across your installed squads, with preset traits (Curious, Validates, No late-Friday changes and more) or your own lines, up to six per seat. See [squads](squads.md#squads-as-plugins) for how this layers on the agent's profile.
+- **Debate**: model, rounds, reflection, lessons and the typing delay.
+
 ## Squads panel
 
 The **Squads** button in the header opens the panel for installing, seating and sharing squads, with **Squads**, **Local squads** and **Marketplaces** tabs. See [squads](squads.md#marketplaces).

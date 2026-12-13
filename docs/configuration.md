@@ -4,7 +4,7 @@ Every setting, environment variable and endpoint, plus how to use another IRC se
 
 ## Config file
 
-Defaults live in [`roundtable.config.json`](../roundtable.config.json). Environment variables override some of them.
+Defaults live in [`roundtable.config.json`](../roundtable.config.json). The web client's **Settings** panel saves changes to `.roundtable/settings.json`, and environment variables override both: config file < settings < environment. See [web client](web-client.md#settings).
 
 | Key | Default | Purpose |
 |---|---|---|
@@ -85,7 +85,15 @@ $env:IRC_PASSWORD="..."                                        # optional server
 npm start
 ```
 
-Use a server and channel you control: six bots posting quickly can trip flood limits on public networks. ChanServ registration is off unless the host is local.
+Or set the same fields in **Settings > Connection** and click **Test connection** before restarting.
+
+Use a server and channel you control: six bots posting quickly can trip flood limits on public networks.
+
+How access works on an external network:
+
+- **Authentication.** A server password (`IRC_PASSWORD`) is sent by every bot and the web client, for private servers and bouncers. Only MediatorBot logs in to an account, with SASL (set in Settings). The squad bots connect as guests, so use a nick suffix if their nicks are taken.
+- **Authorization.** MediatorBot sets the topic, voices the seats and gives veto seats halfop (`%`), so it needs channel operator status. On a network with services, give its account op access, for example `/msg ChanServ FLAGS #my-roundtable MediatorBot +o`. With a SASL account set, MediatorBot asks ChanServ for ops; otherwise ChanServ is used only on a local server. Without ops the debate still runs, but the topic and member prefixes are not set.
+- **Who can run commands.** Anyone in the channel can type `!task`. Keep the channel private with a key (`+k`) or invite only (`+i`).
 
 ## Use any IRC client
 
@@ -117,5 +125,6 @@ Everything roundtable writes is git-ignored:
 | `.roundtable/repos/` | Cached agents from repository squads |
 | `.roundtable/local/` | Squads Copilot designed on this machine |
 | `.roundtable/lessons/` | Lessons per agent |
+| `.roundtable/settings.json` | Settings saved from the web client, including passwords |
 | `.roundtable/mediator.secret` | MediatorBot's services password on the local server |
 | `.ergo/` | The downloaded Ergo server and its config |

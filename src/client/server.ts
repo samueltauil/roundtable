@@ -7,6 +7,8 @@ import IRC from "irc-framework";
 import { ROOT, loadConfig } from "../config.ts";
 import { createAgent, listAgents, saveSquad, type AgentSpec, type SquadMemberSpec } from "../squads.ts";
 import { contributeSquad, contributionState, contributionTargets, deleteLocalSquad, localSquads, planContribution } from "../local-squads.ts";
+import { MAX_TRAITS, MAX_TRAIT_LENGTH, TRAIT_PRESETS, applyChange, envLocked, readSettings, writeSettings } from "../settings.ts";
+import { probeIrc } from "../irc/probe.ts";
 import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, listMarketplaces, refreshAllMarketplaces, refreshMarketplace, removalBlocker, removeMarketplace, uninstallSquad, type PluginInspection } from "../marketplace.ts";
 
 const cfg = loadConfig();
@@ -305,6 +307,36 @@ function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
+/** Saved settings for the page: secrets are never sent back, only whether they are set. */
+function settingsView() {
+  const saved = readSettings();
+  const now = loadConfig();
+  const { password, sasl, ...irc } = saved.irc ?? {};
+  // What the processes started with versus what they'd get now: those differences need a restart.
+  const pick = (c: typeof cfg) => ({ host: c.irc.host, port: c.irc.port, tls: c.irc.tls, channel: c.irc.channel, nickSuffix: c.irc.nickSuffix, password: !!c.irc.password, sasl: c.irc.sasl?.account ?? "", maxRounds: c.debate.maxRounds, typingDelay: c.debate.typingDelay, reflect: c.debate.reflect !== false, learn: c.debate.learn !== false, model: c.model ?? "" });
+  const was = pick(cfg), will = pick(now);
+  const restart = (Object.keys(was) as (keyof typeof was)[]).filter((k) => was[k] !== will[k]);
+  const seats = new Map<string, { nick: string; role: string; color?: string; squads: string[]; veto: boolean }>();
+  for (const sq of Object.values(now.squads)) {
+    for (const m of sq.team) {
+      const key = m.nick.toLowerCase();
+      const seat = seats.get(key) ?? { nick: m.nick, role: m.role, color: m.color, squads: [], veto: false };
+      seat.squads.push(sq.label);
+      seat.veto ||= m.veto;
+      seats.set(key, seat);
+    }
+  }
+  return {
+    settings: { irc: { ...irc, hasPassword: !!password, sasl: sasl ? { account: sasl.account, hasPassword: true } : null }, debate: saved.debate ?? {}, model: saved.model ?? "", traits: saved.traits ?? {} },
+    effective: { ...will, password: undefined, hasPassword: will.password },
+    locked: envLocked(),
+    restart,
+    presets: TRAIT_PRESETS,
+    limits: { traits: MAX_TRAITS, length: MAX_TRAIT_LENGTH },
+    seats: [...seats.values()].sort((a, b) => a.nick.localeCompare(b.nick)),
+  };
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams): Promise<void> {
   const json = (code: number, v: unknown): void => void res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(v));
   // These endpoints write files: accept only same-machine JSON requests (blocks cross-site forms and DNS rebinding).
@@ -312,6 +344,27 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
   if (!["127.0.0.1", "localhost"].includes(host)) return json(403, { error: "forbidden host" });
   if (req.method === "POST" && !String(req.headers["content-type"] ?? "").startsWith("application/json")) return json(415, { error: "send JSON" });
   try {
+    if (req.method === "GET" && path === "/api/settings") return json(200, settingsView());
+    if (req.method === "POST" && path === "/api/settings") {
+      writeSettings(applyChange(readSettings(), await readJson(req)));
+      return json(200, settingsView());
+    }
+    if (req.method === "POST" && path === "/api/settings/test") {
+      const b = await readJson(req);
+      const saved = readSettings().irc ?? {};
+      const port = Number(b.port);
+      if (!String(b.host ?? "").trim() || !Number.isInteger(port) || port < 1 || port > 65535) return json(400, { error: "enter a host and a port" });
+      const account = typeof b.saslAccount === "string" ? b.saslAccount.trim() : "";
+      const saslPassword = typeof b.saslPassword === "string" && b.saslPassword ? b.saslPassword : saved.sasl?.account === account ? saved.sasl?.password : undefined;
+      return json(200, await probeIrc({
+        host: String(b.host).trim(),
+        port,
+        tls: !!b.tls,
+        password: typeof b.password === "string" && b.password ? b.password : b.useSavedPassword ? saved.password : undefined,
+        sasl: account && saslPassword ? { account, password: saslPassword } : undefined,
+        channel: typeof b.channel === "string" && /^[#&][^\s,]{1,49}$/.test(b.channel) ? b.channel : undefined,
+      }));
+    }
     if (req.method === "GET" && path === "/api/squads") {
       const cfg = loadConfig();
       return json(200, { squads: cfg.squads, defaultSquad: cfg.squad, agents: listAgents() });

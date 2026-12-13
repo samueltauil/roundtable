@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { readSettings } from "./settings.ts";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -45,7 +46,7 @@ export interface SquadConfig {
 }
 
 export interface Config {
-  irc: { host: string; port: number; tls: boolean; channel: string; nickSuffix: string; password?: string };
+  irc: { host: string; port: number; tls: boolean; channel: string; nickSuffix: string; password?: string; sasl?: { account: string; password: string } };
   debate: {
     maxRounds: number;
     maxItems: number;
@@ -102,6 +103,11 @@ export function loadConfig(): Config {
       // a broken cache only loses installed squads; they can be installed again
     }
   }
+  // Settings saved from the web client sit between the config file and environment variables.
+  const saved = readSettings();
+  Object.assign(cfg.irc, saved.irc ?? {});
+  Object.assign(cfg.debate, saved.debate ?? {});
+  if (saved.model) cfg.model = saved.model;
   const env = process.env;
   if (env.IRC_HOST) cfg.irc.host = env.IRC_HOST;
   if (env.IRC_PORT) cfg.irc.port = Number(env.IRC_PORT);
@@ -111,9 +117,9 @@ export function loadConfig(): Config {
   if (env.IRC_PASSWORD) cfg.irc.password = env.IRC_PASSWORD;
   if (env.ROUNDTABLE_MODEL) cfg.model = env.ROUNDTABLE_MODEL;
   if (env.ROUNDTABLE_MAX_ROUNDS) cfg.debate.maxRounds = Number(env.ROUNDTABLE_MAX_ROUNDS);
-  if (env.ROUNDTABLE_TYPING === "0") cfg.debate.typingDelay = false;
-  if (env.ROUNDTABLE_REFLECT === "0") cfg.debate.reflect = false;
-  if (env.ROUNDTABLE_LEARN === "0") cfg.debate.learn = false;
+  if (env.ROUNDTABLE_TYPING) cfg.debate.typingDelay = env.ROUNDTABLE_TYPING !== "0";
+  if (env.ROUNDTABLE_REFLECT) cfg.debate.reflect = env.ROUNDTABLE_REFLECT !== "0";
+  if (env.ROUNDTABLE_LEARN) cfg.debate.learn = env.ROUNDTABLE_LEARN !== "0";
   cfg.squad = env.ROUNDTABLE_SQUAD ?? cfg.squad;
   // The default squad may not be installed yet (main.ts installs it on start); seat nobody until then.
   if (!cfg.squads[cfg.squad]) return { ...cfg, team: [] };

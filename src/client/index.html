@@ -497,6 +497,61 @@
   .pl-more { border: 0; background: none; color: var(--blue); font-size: 12.5px; padding: 0; justify-self: start; }
   .pl-detail { display: grid; gap: 10px; border-top: 1px dashed var(--border); padding-top: 10px; }
   .pl-detail h4 { margin: 0 0 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  /* Settings drawer */
+  .set-sec { display: grid; gap: 10px; }
+  .set-sec + .set-sec { border-top: 1px solid var(--border); padding-top: 16px; }
+  .set-sec h3 { margin: 0; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  .set-sec > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .fields { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; }
+  .fields.one { grid-template-columns: minmax(0, 1fr); }
+  .fld { display: grid; gap: 5px; align-content: start; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .fld input:not([type=checkbox]) { background: var(--inset); border: 1px solid var(--border-strong); border-radius: 4px; padding: 7px 10px; font-size: 14px; color: var(--text); font-weight: 400; min-width: 0; }
+  .fld input:disabled { opacity: .55; cursor: not-allowed; }
+  .fld small { font-weight: 400; color: var(--dim); font-size: 11.5px; }
+  .fld small code, .how code, .restart code { font: 11.5px var(--mono); color: var(--muted); }
+  .chk { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); font-weight: 400; cursor: pointer; }
+  .chk input { appearance: none; width: 14px; height: 14px; margin: 0; border: 1.5px solid var(--muted); border-radius: 2px; flex: none; display: grid; place-items: center; }
+  .chk input:checked { border-color: var(--brand); background: var(--brand); box-shadow: inset 0 0 0 2px var(--panel); }
+  .chk input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .chk input:disabled { opacity: .5; } .chk:has(input:disabled) { cursor: not-allowed; }
+  .chk small { color: var(--dim); font-size: 11.5px; }
+  .how { margin: 0; padding: 10px 12px 10px 28px; background: var(--inset); border: 1px solid var(--border); border-radius: var(--r); display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .how b { color: var(--text); font-weight: 600; }
+  .set-acts { display: flex; gap: 8px; align-items: center; }
+  .set-acts .sp { flex: 1; }
+  .probe { display: grid; gap: 2px; background: var(--inset); border: 1px solid var(--border); border-radius: var(--r); padding: 8px 12px; }
+  .probe .hd { font-size: 12px; color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .probe .hd b.ok { color: var(--green); } .probe .hd b.bad { color: var(--red); }
+  .pr-step { display: grid; grid-template-columns: 16px 170px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 13px; padding: 3px 0; }
+  .pr-step .ic { width: 14px; height: 14px; align-self: center; }
+  .pr-step.ok .ic { color: var(--green); } .pr-step.bad .ic { color: var(--red); } .pr-step.skip .ic { color: var(--dim); }
+  .pr-step .d { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+  .pr-step.bad .d { color: #ff9b94; }
+  .restart { font-size: 12.5px; color: #a9c8ff; background: var(--blue-bg); border-radius: 4px; padding: 8px 10px; line-height: 1.5; }
+  .restart code { color: #cfe0ff; }
+  .tp-seat { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .tp-seat:first-child { padding-top: 0; }
+  .tp-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .tp-top .nk { font-size: 13px; }
+  .tp-top .ro { color: var(--muted); font-size: 13px; }
+  .tp-top .sq { margin-left: auto; color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+  .tp-traits { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .trait { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; color: var(--text); background: var(--chip); border: 1px solid var(--border-strong); border-radius: 2px; padding: 2px 2px 2px 8px; max-width: 100%; }
+  .trait > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trait button { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: none; color: var(--dim); padding: 0; border-radius: 2px; flex: none; }
+  .trait button:hover { color: #ffb3ad; background: var(--red-bg); }
+  .trait button .ic { width: 11px; height: 11px; }
+  .tp-none { color: var(--dim); font-size: 12.5px; }
+  .tp-add { font-size: 12.5px; padding: 2px 8px; border: 1px dashed var(--border-strong); border-radius: 2px; background: none; color: var(--muted); }
+  .tp-add:hover { color: var(--text); border-color: var(--muted); }
+  .tp-pick { display: grid; gap: 8px; background: var(--inset); border: 1px solid var(--border); border-radius: var(--r); padding: 10px; }
+  .tp-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .preset { font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--border-strong); border-radius: 2px; background: var(--card); color: var(--text); }
+  .preset:hover:not([disabled]) { border-color: var(--brand); color: var(--brand); }
+  .preset[disabled] { opacity: .4; cursor: default; }
+  .tp-custom { display: flex; gap: 8px; }
+  .tp-custom input { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--border-strong); border-radius: 4px; padding: 6px 10px; font-size: 13px; color: var(--text); }
+  .tp-hint { color: var(--dim); font-size: 11.5px; }
   .mem { display: grid; grid-template-columns: 13ch 1fr auto; gap: 12px; align-items: center; min-height: 28px; padding: 2px 0; }
   .mem .nk { font-size: 12.5px; }
   .mem .mn { font-weight: 650; font-size: 13.5px; } .mem .md { color: var(--muted); font-size: 12.5px; }
@@ -591,6 +646,7 @@
     <div class="seg" role="group" aria-label="Layout"><button id="lay-both" class="on" aria-pressed="true">Board + chat</button><button id="lay-chat" aria-pressed="false">Chat only</button></div>
     <button class="btn" id="new-task" hidden>New task</button>
     <button class="btn" id="open-plugins" title="Squads from your marketplaces, local squads and marketplaces">Squads <span class="count-dot" id="plugin-count" hidden></span></button>
+    <button class="btn" id="open-settings" title="Connection, temperaments and debate settings"><span class="t">Settings</span></button>
     <span class="conn" id="conn"><span class="dot"></span><span id="conntext">connecting</span></span>
     <a class="repo-link" href="https://github.com/samueltauil/roundtable" target="_blank" rel="noopener" aria-label="View roundtable on GitHub (opens in a new tab)" title="View roundtable on GitHub">
       <svg width="22" height="22" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true" focusable="false">
@@ -620,6 +676,7 @@
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="drawer" id="plugins" aria-label="Squads and marketplaces"></dialog>
+<dialog class="drawer" id="settings" aria-label="Settings"></dialog>
 
 <script>
 const BOTS = {
@@ -656,6 +713,8 @@ const ICON = {
   chev: '<path d="M9.5 6l6 6-6 6"/>',
   pin: '<path d="M4 19.5h16"/><rect x="5" y="5" width="14" height="10.5" rx="1.5"/>',
   pr: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M18 15.8V10a3 3 0 0 0-3-3h-4"/><path d="M13 4.5L10.5 7 13 9.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/>',
+  dash: '<path d="M6 12h12"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
 };
 const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -1894,6 +1953,189 @@ layout(localStorage.getItem("rt-layout") === "chat");
 $("publish").onclick = () => say("!publish");
 $("open-plugins").insertAdjacentHTML("afterbegin", ic("plugin"));
 $("open-plugins").onclick = openPlugins;
+$("open-settings").insertAdjacentHTML("afterbegin", ic("gear"));
+$("open-settings").onclick = () => openSettings();
+
+/* ---------- Settings: connection, temperaments, debate ---------- */
+const st = { open: false, tab: "connection", data: null, msg: null, probe: null, testing: false, saving: false, pick: null, clearPw: false };
+const FIELD_LABEL = { host: "server", port: "port", tls: "TLS", channel: "channel", nickSuffix: "nick suffix", password: "server password", sasl: "SASL account", maxRounds: "rounds", typingDelay: "typing delay", reflect: "reflection", learn: "lessons", model: "model" };
+async function loadSettings() {
+  try { st.data = await (await fetch("/api/settings")).json(); } catch (e) { st.msg = { kind: "err", text: `Could not load settings: ${e.message}` }; }
+}
+async function openSettings(tab) {
+  if (typeof tab === "string") st.tab = tab;
+  st.open = true; st.msg = null; st.probe = null; st.pick = null; st.clearPw = false;
+  renderSettings();
+  $("settings").showModal();
+  await loadSettings();
+  renderSettings();
+  $("settings").querySelector('[aria-selected="true"]')?.focus();
+}
+function closeSettings() {
+  st.open = false; $("settings").close();
+  if (document.activeElement === document.body) $("open-settings").focus();
+}
+/** Env variables win over saved settings, so their fields are shown locked with the variable's name. */
+const lockOf = (k) => st.data?.locked?.[k];
+const fld = (key, label, input, hint = "") => {
+  const lock = lockOf(key);
+  return `<label class="fld ${lock ? "lock" : ""}">${label}${input.replace("<input", `<input ${lock ? "disabled" : ""}`)}${lock ? `<small>Set by <code>${esc(lock)}</code>, which wins over this page</small>` : hint ? `<small>${hint}</small>` : ""}</label>`;
+};
+const chk = (key, name, label, on, hint = "") => {
+  const lock = lockOf(key);
+  return `<label class="chk"><input type="checkbox" name="${name}" ${on ? "checked" : ""} ${lock ? "disabled" : ""}>${label}${lock ? ` <small>· set by <code>${esc(lock)}</code></small>` : hint ? ` <small>· ${hint}</small>` : ""}</label>`;
+};
+function restartNote() {
+  const r = st.data?.restart ?? [];
+  if (!r.length) return "";
+  return `<div class="restart">Saved. The running processes still use the old ${r.map((k) => FIELD_LABEL[k] ?? k).join(", ")}. Restart <code>npm start</code> and <code>npm run client</code> to apply.</div>`;
+}
+function probeView() {
+  if (st.testing) return `<div class="probe"><div class="hd"><span>Testing the connection…</span></div></div>`;
+  const p = st.probe;
+  if (!p) return "";
+  if (p.error) return `<div class="pm-msg err">${esc(p.error)}</div>`;
+  const row = (x) => `<div class="pr-step ${x.ok === true ? "ok" : x.ok === false ? "bad" : "skip"}">${ic(x.ok === true ? "check" : x.ok === false ? "x" : "dash")}<span>${esc(x.label)}</span><span class="d">${esc(x.detail)}</span></div>`;
+  return `<div class="probe" role="status"><div class="hd"><span>${p.ok ? `<b class="ok">Connected</b>${p.network ? ` to ${esc(p.network)}` : ""}` : `<b class="bad">Not ready</b>`}</span><span>${p.ms} ms</span></div>${p.steps.map(row).join("")}</div>`;
+}
+function connectionTab() {
+  const d = st.data, e = d.effective, irc = d.settings.irc;
+  const pwHint = st.clearPw ? "Will be cleared on save" : d.settings.irc.hasPassword ? `Saved. Leave blank to keep it, or <button type="button" class="link" data-st="clear-pw">clear it</button>` : "For private servers and bouncers. Every bot and this client send it. Passwords are stored unencrypted on this machine.";
+  return `<form id="st-conn" class="set-sec" autocomplete="off">
+    <h3>Server</h3>
+    <div class="fields">${fld("irc.host", "Host", `<input name="host" value="${esc(e.host)}" spellcheck="false" required>`)}${fld("irc.port", "Port", `<input name="port" type="number" min="1" max="65535" value="${esc(e.port)}" required>`)}</div>
+    ${chk("irc.tls", "tls", "Use TLS", e.tls, "usually port 6697")}
+    <div class="fields">${fld("irc.channel", "Main channel", `<input name="channel" value="${esc(e.channel)}" spellcheck="false">`, "Other tables use <code>#rt-&lt;name&gt;</code>")}${fld("irc.nickSuffix", "Nick suffix", `<input name="nickSuffix" value="${esc(e.nickSuffix)}" placeholder="_rt" spellcheck="false">`)}</div>
+  </form>
+  <form id="st-auth" class="set-sec" autocomplete="off">
+    <h3>Authentication</h3>
+    <div class="fields one">${fld("irc.password", "Server password", `<input name="password" type="password" placeholder="${d.settings.irc.hasPassword && !st.clearPw ? "••••••••" : "None"}" autocomplete="new-password">`, pwHint)}</div>
+    <div class="fields">${fld("irc.sasl", "MediatorBot account (SASL)", `<input name="saslAccount" value="${esc(irc.sasl?.account ?? "")}" placeholder="None" spellcheck="false">`)}${fld("irc.sasl", "Account password", `<input name="saslPassword" type="password" placeholder="${irc.sasl?.hasPassword ? "••••••••" : ""}" autocomplete="new-password">`)}</div>
+    <ul class="how">
+      <li><b>Who logs in.</b> Only MediatorBot uses an account. The squad bots connect as guests, so add a nick suffix if their nicks are taken on the network.</li>
+      <li><b>What it needs.</b> MediatorBot sets the topic, voices the seats and marks vetoes, so it must be a channel operator. On a network with services, give its account op access, for example <code>/msg ChanServ FLAGS #channel MediatorBot +o</code>.</li>
+      <li><b>Who can run commands.</b> Anyone in the channel can type <code>!task</code>. Use a channel you control, with a key (<code>+k</code>) or invite only (<code>+i</code>).</li>
+    </ul>
+    ${probeView()}
+    ${restartNote()}
+    <div class="set-acts"><button type="button" class="btn" data-st="test" ${st.testing ? "disabled" : ""}>${ic("bolt")} Test connection</button><span class="sp"></span><button type="button" class="btn primary" data-st="save-conn" ${st.saving ? "disabled" : ""}>Save</button></div>
+  </form>`;
+}
+function temperamentTab() {
+  const d = st.data, traits = d.settings.traits ?? {};
+  const seat = (m) => {
+    const list = traits[m.nick.toLowerCase()] ?? [];
+    const open = st.pick === m.nick;
+    const preset = (p) => `<button type="button" class="preset" data-st="add-trait" data-nick="${esc(m.nick)}" data-trait="${esc(p.name)}" title="${esc(p.line)}" ${list.some((t) => t.toLowerCase() === p.name.toLowerCase()) || list.length >= d.limits.traits ? "disabled" : ""}>${esc(p.name)}</button>`;
+    return `<div class="tp-seat">
+      <div class="tp-top">${nick(m.nick, "", m.color ?? color(m.nick))}<span class="ro">${esc(m.role)}</span><span class="sq" title="${esc(m.squads.join(", "))}">${esc(m.squads.join(" · "))}</span></div>
+      <div class="tp-traits">${list.map((t, i) => { const p = d.presets.find((x) => x.name.toLowerCase() === t.toLowerCase()); return `<span class="trait" title="${esc(p?.line ?? t)}"><span>${esc(t)}</span><button type="button" data-st="del-trait" data-nick="${esc(m.nick)}" data-i="${i}" aria-label="Remove ${esc(t)}">${ic("x")}</button></span>`; }).join("")}${list.length ? "" : `<span class="tp-none">Plays the role as written</span>`}${list.length < d.limits.traits ? `<button type="button" class="tp-add" data-st="pick" data-nick="${esc(m.nick)}" aria-expanded="${open}">${open ? "Done" : "+ Add"}</button>` : ""}</div>
+      ${open ? `<div class="tp-pick"><div class="tp-presets">${d.presets.map(preset).join("")}</div><form class="tp-custom" data-nick="${esc(m.nick)}"><input name="t" maxlength="${d.limits.length}" placeholder="Or describe it, for example: hates meetings that could be a message" aria-label="Your own trait for ${esc(m.nick)}"><button class="btn mini" type="submit">Add</button></form><div class="tp-hint">Up to ${d.limits.traits} per seat. Hover a preset to see what it asks for.</div></div>` : ""}
+    </div>`;
+  };
+  return `<div class="set-sec">
+    <p>A temperament is how you want a seat to argue at your tables: a curious QA, a PM who validates, a security engineer who avoids late-Friday changes. The plugin's agent profile still says who each agent is. Temperaments are a local layer on top, saved on this machine and never written into the plugin. They apply from the next debate.</p>
+    ${st.msg ? `<div class="pm-msg ${st.msg.kind}">${esc(st.msg.text)}</div>` : ""}
+    <div>${d.seats.length ? d.seats.map(seat).join("") : `<p class="tp-none">Install a squad first; its seats show up here.</p>`}</div>
+  </div>`;
+}
+function debateTab() {
+  const e = st.data.effective;
+  return `<form id="st-debate" class="set-sec" autocomplete="off">
+    <h3>Debate</h3>
+    <div class="fields">${fld("model", "Model", `<input name="model" value="${esc(e.model)}" placeholder="Runtime default" spellcheck="false">`, "A persona's own <code>model:</code> still wins")}${fld("debate.maxRounds", "Rounds", `<input name="maxRounds" type="number" min="1" max="6" value="${esc(e.maxRounds)}">`, "After the opening")}</div>
+    ${chk("debate.reflect", "reflect", "Reflect between rounds", e.reflect, "seats review new counter-arguments")}
+    ${chk("debate.learn", "learn", "Keep lessons", e.learn, "a retro after each run, and lessons from the gate")}
+    ${chk("debate.typingDelay", "typingDelay", "Human-like typing delay", e.typingDelay, "easier to follow live")}
+    ${restartNote()}
+    <div class="set-acts"><span class="sp"></span><button type="button" class="btn primary" data-st="save-debate" ${st.saving ? "disabled" : ""}>Save</button></div>
+  </form>`;
+}
+function renderSettings() {
+  if (!st.open) return;
+  const dlg = $("settings");
+  const tab = (v, t) => `<button role="tab" aria-selected="${st.tab === v}" data-st="tab" data-id="${v}" class="${st.tab === v ? "on" : ""}">${t}</button>`;
+  const body = !st.data ? `<div class="thinking">Loading settings</div>`
+    : st.tab === "temperament" ? temperamentTab() : st.tab === "debate" ? debateTab() : connectionTab();
+  const scroll = dlg.querySelector(".dr-body")?.scrollTop ?? 0, same = dlg.dataset.tab === st.tab;
+  dlg.dataset.tab = st.tab;
+  dlg.innerHTML = `
+    <div class="dr-head"><div><h2>${ic("gear")} Settings</h2><p>Saved on this machine in <code class="mono">.roundtable/settings.json</code>. Environment variables still win.</p></div><button class="btn ghost" data-st="close" aria-label="Close">${ic("x")}</button></div>
+    <div class="dr-tools"><div class="pm-tabs" role="tablist">${tab("connection", "Connection")}${tab("temperament", "Temperament")}${tab("debate", "Debate")}</div>${st.msg && st.tab !== "temperament" ? `<div class="pm-msg ${st.msg.kind}">${esc(st.msg.text)}</div>` : ""}</div>
+    <div class="dr-body">${body}</div>`;
+  if (same) dlg.querySelector(".dr-body").scrollTop = scroll;
+}
+/** Re-renders only the connection test result, so unsaved edits in the form stay put. */
+function renderProbe() {
+  const form = $("st-auth");
+  if (!form) return renderSettings();
+  form.querySelector(".probe, .pm-msg.err")?.remove();
+  form.querySelector(".how").insertAdjacentHTML("afterend", probeView());
+  const btn = form.querySelector('[data-st="test"]');
+  if (btn) btn.disabled = st.testing;
+}
+const formVal = (form, name) => form?.elements[name];
+function connectionPayload() {
+  const c = $("st-conn"), a = $("st-auth");
+  const v = (f, n) => formVal(f, n)?.value.trim() ?? "";
+  return { host: v(c, "host"), port: Number(v(c, "port")), tls: !!formVal(c, "tls")?.checked, channel: v(c, "channel"), nickSuffix: v(c, "nickSuffix"), password: formVal(a, "password")?.value ?? "", saslAccount: v(a, "saslAccount"), saslPassword: formVal(a, "saslPassword")?.value ?? "" };
+}
+async function saveSettings(body, ok) {
+  st.saving = true; st.msg = null; renderSettings();
+  try { st.data = await post("/api/settings", body); st.msg = { kind: "ok", text: ok }; st.clearPw = false; }
+  catch (e) { st.msg = { kind: "err", text: e.message }; }
+  st.saving = false; renderSettings();
+}
+async function saveTraits(nickName, list) {
+  try { st.data = await post("/api/settings", { traits: { [nickName]: list } }); st.msg = { kind: "ok", text: `${nickName}: ${list.length ? list.join(", ") : "plays the role as written"}. Applies from the next debate.` }; }
+  catch (e) { st.msg = { kind: "err", text: e.message }; }
+  renderSettings();
+  $("settings").querySelector(`.tp-custom[data-nick="${CSS.escape(nickName)}"] input`)?.focus();
+}
+$("settings").addEventListener("click", async (ev) => {
+  if (ev.target === $("settings") && ev.clientX < $("settings").getBoundingClientRect().left) return closeSettings();
+  const t = ev.target.closest("[data-st]");
+  if (!t) return;
+  const act = t.dataset.st, d = st.data;
+  if (act === "close") closeSettings();
+  else if (act === "tab") { st.tab = t.dataset.id; st.msg = null; st.pick = null; renderSettings(); }
+  else if (act === "clear-pw") { st.clearPw = true; renderSettings(); }
+  else if (act === "test") {
+    const p = connectionPayload();
+    st.testing = true; st.probe = null; renderProbe();
+    try { st.probe = await post("/api/settings/test", { ...p, useSavedPassword: !p.password && d.settings.irc.hasPassword && !st.clearPw }); }
+    catch (e) { st.probe = { error: e.message }; }
+    st.testing = false; renderProbe();
+  }
+  else if (act === "save-conn") {
+    const p = connectionPayload(), irc = { host: p.host, port: p.port, tls: p.tls, channel: p.channel, nickSuffix: p.nickSuffix };
+    for (const k of Object.keys(irc)) if (lockOf(`irc.${k}`)) delete irc[k];
+    if (p.password || st.clearPw) irc.password = p.password;
+    irc.sasl = p.saslAccount ? { account: p.saslAccount, password: p.saslPassword } : null;
+    await saveSettings({ irc }, "Connection saved.");
+  }
+  else if (act === "save-debate") {
+    const f = $("st-debate"), debate = { maxRounds: Number(formVal(f, "maxRounds").value), reflect: formVal(f, "reflect").checked, learn: formVal(f, "learn").checked, typingDelay: formVal(f, "typingDelay").checked };
+    for (const k of Object.keys(debate)) if (lockOf(`debate.${k}`)) delete debate[k];
+    await saveSettings({ debate, ...(lockOf("model") ? {} : { model: formVal(f, "model").value.trim() }) }, "Debate settings saved.");
+  }
+  else if (act === "pick") { st.pick = st.pick === t.dataset.nick ? null : t.dataset.nick; st.msg = null; renderSettings(); $("settings").querySelector(".tp-custom input")?.focus(); }
+  else if (act === "add-trait" || act === "del-trait") {
+    const n = t.dataset.nick, cur = [...(d.settings.traits?.[n.toLowerCase()] ?? [])];
+    if (act === "add-trait") cur.push(t.dataset.trait); else cur.splice(Number(t.dataset.i), 1);
+    saveTraits(n, cur);
+  }
+});
+$("settings").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const f = ev.target.closest(".tp-custom");
+  if (!f) return;
+  const v = f.elements.t.value.trim();
+  if (!v) return f.elements.t.focus();
+  const n = f.dataset.nick;
+  saveTraits(n, [...(st.data.settings.traits?.[n.toLowerCase()] ?? []), v]);
+});
+$("settings").addEventListener("cancel", (ev) => { ev.preventDefault(); closeSettings(); });
 renderBoard();
 renderTables();
 </script>

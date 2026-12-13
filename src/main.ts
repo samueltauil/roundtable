@@ -64,9 +64,11 @@ const mediator = new IrcBot(cfg.mediator.nick, cfg, "roundtable moderator");
  * On a local server MediatorBot keeps a services account, so it can register table channels with ChanServ
  * and get ops back when a person (or the web client) was in the channel first. Off for remote networks.
  */
-const chanserv = process.env.ROUNDTABLE_CHANSERV ? process.env.ROUNDTABLE_CHANSERV !== "0" : ["127.0.0.1", "localhost", "::1"].includes(cfg.irc.host);
+const local = ["127.0.0.1", "localhost", "::1"].includes(cfg.irc.host);
+// With a SASL account on an external network, ChanServ (given access by the channel founder) hands out ops.
+const chanserv = process.env.ROUNDTABLE_CHANSERV ? process.env.ROUNDTABLE_CHANSERV !== "0" : local || !!cfg.irc.sasl;
 let secret: string | undefined;
-if (chanserv) {
+if (chanserv && !cfg.irc.sasl) {
   const secretPath = join(ROOT, ".roundtable", "mediator.secret");
   if (!existsSync(secretPath)) {
     mkdirSync(dirname(secretPath), { recursive: true });
@@ -74,7 +76,8 @@ if (chanserv) {
   }
   secret = readFileSync(secretPath, "utf8").trim();
 }
-await mediator.connect(secret ? { account: `${cfg.mediator.nick}${cfg.irc.nickSuffix}`, password: secret } : undefined);
+await mediator.connect(cfg.irc.sasl ?? (secret ? { account: `${cfg.mediator.nick}${cfg.irc.nickSuffix}`, password: secret } : undefined));
+if (cfg.irc.sasl && !mediator.loggedIn) console.warn(`[roundtable] ${mediator.nick} did not log in as ${cfg.irc.sasl.account} with SASL; check the account in Settings > Connection`);
 // First run: the account doesn't exist yet, so register it now.
 if (secret && !(await mediator.login(secret))) console.warn(`[roundtable] ${mediator.nick} could not log in to NickServ; channel ops depend on creating each channel first`);
 

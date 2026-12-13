@@ -1,5 +1,6 @@
 import { CopilotClient, defineTool, approveAll, type Tool } from "@microsoft/copilot-sdk";
 import type { Config, MemberConfig } from "./config.ts";
+import { traitsPrompt } from "./settings.ts";
 import { ROOT, loadAgent, loadSkill, loadTeamInstructions, loadTeamSkills } from "./config.ts";
 import type { ChannelBot } from "./irc/bot.ts";
 import { fmt } from "./irc/bot.ts";
@@ -79,13 +80,15 @@ export class TeamAgent {
       ? "\n\nYou hold a VETO: you may set blocking=true on an objection. Use it rarely."
       : "\n\nYou do not hold a veto; never set blocking=true.";
     const brief = this.member.brief ? `\n\nIn this squad, the person who formed the squad asked you to: ${this.member.brief}` : "";
+    // Read on every start, so a temperament changed in the web client applies from the next debate.
+    const temperament = traitsPrompt(this.nick);
     const learned = this.lessons?.prompt(this.member) ?? "";
     const skills = loadTeamSkills(this.cfg.squads[this.cfg.squad]?.skills);
     this.session = await client.createSession({
       clientName: "roundtable",
       model: profile.model ?? this.cfg.model ?? undefined,
       workingDirectory: ROOT,
-      systemMessage: systemPrompt(this.nick, this.member.role, profile.body, protocol + veto + brief + skills + learned, this.roster) as never,
+      systemMessage: systemPrompt(this.nick, this.member.role, profile.body, protocol + veto + brief + temperament + skills + learned, this.roster) as never,
       tools: { availableTools: ["custom:*"], definitions: this.tools(ledger, transcript) },
       permissions: { onRequest: approveAll },
     });
