@@ -11,7 +11,7 @@ A squad of GitHub Copilot agents that sits in a real IRC channel, takes a real t
 
 [![Highlights from the demo: an agent card, temperaments, a live debate in IRC and the human gate](docs/images/demo.gif)](docs/images/demo.mp4)
 
-A real run on "Let the team book desks for hybrid office days". The GIF shows highlights; [watch the MP4](docs/images/demo.mp4) for the full cut with captions, under two minutes: squads and agent cards, temperaments, the live debate (about two and a half minutes, shown up to 14× faster), the decision, the spec and the human gate, and Settings.
+A real run on "Let the team book desks for hybrid office days". The GIF shows highlights; [watch the narrated MP4](docs/images/demo.mp4) for the full cut with on-screen captions. In under two minutes, you'll see the squad debate live in IRC, agree on scope and owners, and hand the spec back to a person for the final call.
 
 Full transcript and decision record from an earlier run on cli/cli#15211: [`examples/cli-cli-15211`](examples/cli-cli-15211/decision.md).
 
