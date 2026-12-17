@@ -8,7 +8,7 @@ import type { Item, Ledger, LedgerResult, Status, VoteChoice } from "./ledger.ts
 import type { Lesson, LessonBook } from "./lessons.ts";
 import type { SpecDraft, SpecResult } from "./spec.ts";
 import type { Transcript } from "./transcript.ts";
-import { resolveNick } from "./dialogue.ts";
+import { addressedSay, resolveNick } from "./dialogue.ts";
 
 export type Phase = "opening" | "debate" | "reply" | "reflect" | "vote" | "commit" | "spec" | "review" | "retro";
 type Session = Awaited<ReturnType<CopilotClient["createSession"]>>;
@@ -267,14 +267,15 @@ export class TeamAgent {
         },
       }),
       defineTool("say", {
-        description: "Say one short line in the channel (a question, answer, reaction or remark that is not a stance). Use reply_to to answer someone.",
+        description: "Say one short line in the channel. Use reply_to to ask a teammate a question or answer someone; their nick is added for you.",
         parameters: { type: "object", properties: { text: { type: "string" }, reply_to: replyParam }, required: ["text"] },
         skipPermission: true,
         handler: ({ text, reply_to }: { text: string; reply_to?: string }) => {
           const denied = this.allowed("say") ?? this.budget("action");
           if (denied) return `REJECTED: ${denied}`;
           this.state.actions++;
-          this.post(clamp(text), transcript, this.addressee(reply_to, transcript));
+          const line = addressedSay(clamp(text), ledger.members, me, this.addressee(reply_to, transcript));
+          this.post(line.text, transcript, line.to);
           return "OK";
         },
       }),

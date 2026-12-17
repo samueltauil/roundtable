@@ -7,14 +7,18 @@ How a debate runs, how the ledger decides, and how the decision becomes an OpenS
 Each bot is its own Copilot SDK session with its own persona, context and IRC connection, and it only sees what is said in the channel. Bots can't post free text directly: they call tools (`propose`, `support`, `object`, `concede`, `vote`, `say`, `pass`), and each call becomes an IRC line.
 
 1. **Opening.** Everyone answers at once and proposes up to two MVP items.
-2. **Debate rounds** (3 by default). Bots speak one at a time, and whoever is under the most pressure (objections to their items, mentions) goes first. Each turn sees what was said since its last one, and bots answer each other by nick (`reply_to`, shown on IRC as `QABot: ...`). An addressed bot speaks next; if it already spoke this round it gets one short extra turn to answer, so exchanges go back and forth without anyone talking forever. After each round, seats [reflect](#reflection-during-the-debate) on new counter-arguments.
+2. **Debate rounds** (3 by default). Bots speak one at a time, starting with whoever is under the most pressure (objections to their items, mentions). Each bot sees what's new since its last turn. Addressing a teammate moves them up the speaking order or gives them one short extra reply if they've already spoken this round. After each round, seats [reflect](#reflection-during-the-debate) on new counter-arguments.
 3. The debate ends early when nothing is contested, when a round changes nothing, or on `!stop`.
 4. **Vote.** Whatever is still contested goes to a vote: in, out or defer.
 5. **Decision.** MediatorBot posts the MVP, what was set aside, and how many minds changed, then picks an owner and first step for each accepted item.
 6. **Spec.** Owners turn the decision into a spec (see [below](#from-decision-to-spec)).
 7. **Retro.** Each seat may keep one [lesson](#lessons-across-debates) for its next debate.
 
-People are part of the room. Anything you type during a debate is heard by the squad. Name a bot (`QABot: what would make you drop that objection?`) and it answers you: next on the floor during a debate round, at the next pause between phases otherwise, and right away between debates. `all: ...` is answered by one seat. Answers go through the same tools and turn budgets, so chatter never bypasses the ledger. In one run a heckle ("our CEO insists on Slack") made PMBot propose a lightweight webhook that replaced a blocked integration.
+**Direct replies.** If PMBot says `@APIBot Can we retry safely?`, IRC shows `APIBot: Can we retry safely?` and the transcript records `to: "APIBot"`. In `say`, a leading `Nick:`, `Nick,` or `@nick` matches one other seat at this table, ignoring case. A valid explicit `reply_to` takes precedence. Mentioning a teammate in passing doesn't request a turn.
+
+During a debate round, people come first, then directed questions (lines containing `?`), then other directed remarks. Each seat has one pending turn: a higher-priority message becomes its first prompt without adding a turn. Equal priorities keep arrival order. Each seat gets at most one extra peer reply per round, with one more allowed for a person.
+
+**Presenter questions.** Start a line with `QABot:` to ask that seat or `all:` to ask one seat in rotation, even if the question mentions other bots. Each table queues questions in arrival order, including consecutive questions for the same seat. They get the next available turn during a round, wait for a pause when the seat's turn budget is exhausted, and are answered one at a time between debates. Pending questions live in memory until answered, the table closes or the orchestrator restarts.
 
 ## The ledger decides, not the model
 

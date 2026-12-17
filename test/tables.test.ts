@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MessageEvent } from "irc-framework";
-import type { CopilotClient } from "@microsoft/copilot-sdk";
+import { CopilotClient } from "@microsoft/copilot-sdk";
 import { TeamAgent } from "../src/agent.ts";
-import type { Config, MemberConfig } from "../src/config.ts";
+import { loadConfig, type Config, type MemberConfig } from "../src/config.ts";
 import { Ledger } from "../src/ledger.ts";
 import { Transcript } from "../src/transcript.ts";
 import type { ChannelBot } from "../src/irc/bot.ts";
@@ -208,6 +208,46 @@ function recordingView(nick: string, channel: string, posted: string[]): Channel
     onMessage: () => () => undefined,
   };
 }
+
+test("presenter questions keep their order, full text and target while a seat is busy", async (t) => {
+  const cfg = { ...loadConfig(), team: trio };
+  const client = new CopilotClient({ mode: "coding-agent" });
+  const channel = "#rt-questions";
+  const rt = new Roundtable(cfg, client, recordingView("MediatorBot", channel, []), async () => new Map());
+  const prompts: string[] = [];
+  let release!: () => void;
+  const busy = new Promise<void>((resolve) => (release = resolve));
+  rt.agents = trio.map((m) => {
+    const agent = new TeamAgent(m, recordingView(m.nick, channel, []), cfg, "", () => undefined);
+    t.mock.method(agent, "start", async () => undefined);
+    t.mock.method(agent, "turn", async (_phase: string, prompt: string) => {
+      prompts.push(`${agent.nick}: ${prompt.split("\n\n")[1].split("\n")[0]}`);
+      if (prompts.length === 1) await busy;
+      return 1;
+    });
+    return agent;
+  });
+  const states: string[] = [];
+  rt.onState(({ questions }) => {
+    if (questions.answering) states.push(questions.answering);
+  });
+  const long = `APIBot: ${"context ".repeat(40)}Would QABot agree?`;
+  rt.humanSaid("alex", long);
+  rt.humanSaid("alex", "APIBot: What about retries?");
+  rt.humanSaid("sam", "all: Is QABot's concern a blocker?");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(rt.state().questions, { answering: "APIBot", queued: ["APIBot", "PMBot"] });
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(states, ["APIBot", "APIBot", "PMBot"]);
+  assert.deepEqual(prompts, [
+    `APIBot: alex (a person in the channel) addressed you: "${long}"`,
+    'APIBot: alex (a person in the channel) addressed you: "APIBot: What about retries?"',
+    'PMBot: sam (a person in the channel) addressed you: "all: Is QABot\'s concern a blocker?"',
+  ]);
+  assert.deepEqual(rt.state().questions.queued, []);
+  assert.equal(rt.state().questions.answering, undefined);
+});
 
 test("a table closed mid-debate posts nothing and emits no state after close", async () => {
   const posted: string[] = [];

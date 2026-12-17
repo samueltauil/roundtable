@@ -479,10 +479,17 @@
   .decision { background: linear-gradient(180deg, var(--green-bg), rgba(63,185,80,.04)); border: 1px solid rgba(63,185,80,.4); border-radius: var(--r); padding: 12px 14px; font-size: 15.5px; line-height: 1.5; margin: 8px 0; }
   .chat-foot { border-top: 1px solid var(--border); padding: 10px 12px; display: grid; gap: 8px; }
   .chat-foot form { display: flex; gap: 8px; }
-  .chat-foot input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 11px 14px; font-size: 15px; }
+  .chat-foot input { min-width: 0; flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 11px 14px; font-size: 15px; }
   .chat-foot { background: var(--panel); }
   .chat-foot .row { display: flex; gap: 8px; }
   .chat-foot .row .btn { font-size: 13px; padding: 5px 10px; }
+  .chat-foot .ask-tools { align-items: center; flex-wrap: wrap; }
+  .ask-tools select { font: inherit; color: var(--text); max-width: 45%; cursor: pointer; }
+  .ask-tools option { background: var(--panel); color: var(--text); }
+  #message-size { margin-left: auto; color: var(--muted); font: 12px var(--mono); }
+  #message-size.over { color: var(--red); }
+  #question-status { color: var(--brand); font-size: 13px; overflow-wrap: anywhere; }
+  #question-status:empty { display: none; }
   a { color: var(--blue); }
 
   /* Squads drawer: marketplaces -> plugins, where each squad ships as a plugin (custom agents + shared skills) */
@@ -720,9 +727,15 @@
     <div class="chat-head"><div class="ch-top"><div class="ch-t"><b id="chan">#roundtable</b><span class="squad" id="squadlabel"></span></div><span class="watch" id="watching"></span></div><div class="who" id="who"></div></div>
     <div class="log" id="log" role="log"></div>
     <div class="chat-foot">
+      <div id="question-status" role="status"></div>
+      <div class="row ask-tools">
+        <select class="btn" id="ask-seat" aria-label="Ask a seat"><option value="">Ask a seat</option></select>
+        <button class="btn" type="button" id="ask-squad" title="One seat answers for the squad">Ask the squad</button>
+        <span id="message-size" data-limit="__MESSAGE_BYTES__" title="UTF-8 bytes, including the recipient"></span>
+      </div>
       <form id="form" autocomplete="off">
-        <input id="input" placeholder="Message the squad…" aria-label="Message the squad">
-        <button class="btn" type="submit">Send</button>
+        <input id="input" placeholder="Message the squad…" aria-label="Message the squad" aria-describedby="message-size">
+        <button class="btn" id="send-message" type="submit">Send</button>
       </form>
       <div class="row" id="debate-actions" hidden>
         <button class="btn danger" id="stop">Stop debate and vote</button>
@@ -921,6 +934,7 @@ function switchTable(name, quiet = false) {
   if (!tables.some((t) => t.name === name)) name = MAIN;
   const changed = name !== current;
   current = name;
+  if (changed) $("input").value = chatDrafts.get(current) ?? "";
   const u = new URL(location.href);
   if (name === MAIN) u.searchParams.delete("table"); else u.searchParams.set("table", name);
   history.replaceState(null, "", u);
@@ -1631,6 +1645,7 @@ function hero(s) {
 let showHero = false, view = "debate", autoSpecFor = null;
 function renderBoard() {
   const s = state;
+  renderQuestions();
   const board = $("board");
   const running = s && ["design", "opening", "debate", "vote", "decision", "spec"].includes(s.phase);
   $("new-task").hidden = !s || !s.task || running;
@@ -1814,16 +1829,86 @@ function setUsers(list) {
 }
 
 /* ---------- Wiring ---------- */
+const chatDrafts = new Map();
+const sending = new Set();
+const encoder = new TextEncoder();
+const messageLimit = Number($("message-size").dataset.limit);
+function addressPrefix(text) {
+  const prefix = text.match(/^(@?[^\s:,]+[:,]|@[^\s:,]+)(?:\s+|$)/);
+  if (!prefix) return "";
+  const name = prefix[1].replace(/^@|[:,]$/g, "").toLowerCase();
+  return name === "all" || state?.members?.some((m) => m.nick.toLowerCase() === name) ? prefix[0] : "";
+}
+function updateComposer() {
+  const text = $("input").value.trim();
+  const bytes = encoder.encode(text).length;
+  const over = bytes > messageLimit;
+  $("message-size").textContent = over ? `${bytes - messageLimit} B over` : `${bytes}/${messageLimit} B`;
+  $("message-size").classList.toggle("over", over);
+  $("input").setAttribute("aria-invalid", String(over));
+  $("send-message").disabled = sending.has(current) || over || addressPrefix(text) === text;
+}
+function renderQuestions() {
+  const seats = state?.phase === "design" ? [] : state?.members ?? [];
+  const select = $("ask-seat");
+  const options = seats.map((m) => m.nick);
+  if (select.dataset.roster !== options.join(",")) {
+    select.dataset.roster = options.join(",");
+    select.replaceChildren(new Option("Ask a seat", ""), ...options.map((n) => new Option(n, n)));
+  }
+  select.disabled = $("ask-squad").disabled = !seats.length;
+  const { answering, queued = [] } = state?.questions ?? {};
+  const status = [];
+  if (answering) status.push(`${answering} is answering`);
+  if (queued.length) status.push(`Queued: ${queued.slice(0, 3).join(" → ")}${queued.length > 3 ? ` +${queued.length - 3} more` : ""}`);
+  const message = status.join(" · ");
+  if ($("question-status").textContent !== message) $("question-status").textContent = message;
+  updateComposer();
+}
+function saveDraft() {
+  chatDrafts.set(current, $("input").value);
+  updateComposer();
+}
+function addressQuestion(nick) {
+  const text = $("input").value.trimStart();
+  $("input").value = `${nick}: ${text.slice(addressPrefix(text).length)}`;
+  saveDraft();
+  $("input").focus();
+}
+$("ask-seat").onchange = (ev) => {
+  if (ev.target.value) addressQuestion(ev.target.value);
+  ev.target.value = "";
+};
+$("ask-squad").onclick = () => addressQuestion("all");
+$("input").oninput = saveDraft;
+async function sendMessage() {
+  const table = current, text = $("input").value;
+  if ($("send-message").disabled) return;
+  sending.add(table);
+  updateComposer();
+  const sent = await say(text);
+  sending.delete(table);
+  if (sent && chatDrafts.get(table) === text) {
+    chatDrafts.delete(table);
+    if (current === table) $("input").value = "";
+  }
+  updateComposer();
+}
+
 /** Sends a line to a channel: the shown table's channel unless told otherwise. Resolves true when sent. */
 async function say(text, channel = curChannel()) {
   text = String(text ?? "").trim();
   if (!text) return false;
+  const failed = (reason) => {
+    if (channel === curChannel()) addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${reason}` });
+    else toast(`Not sent to ${channel}: ${reason}`);
+  };
   try {
     const r = await fetch("/api/say", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, channel }) });
     if (r.ok) return true;
     const body = await r.json().catch(() => ({}));
-    addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${body.error ?? r.statusText}` });
-  } catch (e) { addMsg({ type: "info", ts: Date.now(), text: `Not sent: ${e.message}` }); }
+    failed(body.error ?? r.statusText);
+  } catch (e) { failed(e.message); }
   return false;
 }
 
@@ -1879,6 +1964,7 @@ es.onmessage = (m) => {
     onTables(e.tables, e.max);
   } else if (e.type === "closed") {
     const name = e.table;
+    chatDrafts.delete(name);
     if (tables.some((t) => t.name === name) && name !== MAIN) {
       tables = tables.filter((t) => t.name !== name);
       boards.delete(name);
@@ -2022,7 +2108,7 @@ document.addEventListener("submit", (ev) => {
     say(`!notready ${v}`);
     notReadyOpen = false;
   } else if (ev.target.id === "form") {
-    say($("input").value); $("input").value = "";
+    sendMessage();
   }
 });
 $("new-task").onclick = () => { layout(false); showHero = true; renderBoard(); $("start-input")?.focus(); };

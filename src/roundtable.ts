@@ -10,7 +10,7 @@ import { LessonBook, type Lesson } from "./lessons.ts";
 import { mediate, type Assignment } from "./mediator.ts";
 import { SpecDraft, type GateValue, type SpecState } from "./spec.ts";
 import { designSquad, type SquadDesign } from "./squad-designer.ts";
-import { Floor, mentioned, toSquad, type Ask } from "./dialogue.ts";
+import { Floor, mentioned, resolveNick, toSquad, type Ask } from "./dialogue.ts";
 import { Transcript, type Line } from "./transcript.ts";
 import { findTemperament, readSettings } from "./settings.ts";
 import { SEAT_TEMPERAMENTS_PATH, loadSeatTemperaments, saveSeatTemperaments } from "./seat-temperaments.ts";
@@ -77,6 +77,7 @@ export interface BoardState {
   task?: { title: string; url?: string; ref?: string };
   squad: { name: string; label: string; description?: string };
   members: { nick: string; role: string; veto: boolean; short?: string; color?: string; lessons: number; temperament?: string }[];
+  questions: { answering?: string; queued: string[] };
   majority: number;
   mindsChanged: number;
   items: {
@@ -152,7 +153,8 @@ export class Roundtable {
   /** The current debate round's speaking order, while one runs. */
   private floor?: Floor;
   /** People's questions to seats that wait for the next point where the seat can answer. */
-  private readonly asks = new Map<string, Ask>();
+  private readonly asks: { nick: string; ask: Ask }[] = [];
+  private answering?: string;
   private squadPick = 0;
   /** Temperaments attached to seats at this table (lowercased nick to catalog name), for the seated squad. */
   private temperaments = new Map<string, string>();
@@ -350,6 +352,7 @@ export class Roundtable {
         ref: t.source.kind === "issue" ? `${t.source.repo}#${t.source.number}` : undefined,
       },
       members,
+      questions: { answering: this.answering, queued: this.asks.map((q) => q.nick) },
       majority: l?.majority ?? Math.floor(members.length / 2) + 1,
       mindsChanged: l?.mindsChanged ?? 0,
       items,
@@ -456,16 +459,19 @@ export class Roundtable {
    */
   humanSaid(nick: string, text: string): void {
     if (this.closed || this.phase === "design") return;
-    const line = this.transcript.add(nick, text.slice(0, 300), "human");
+    const line = this.transcript.add(nick, text, "human");
     const nicks = this.agents.map((a) => a.nick);
-    let to = mentioned(text, nicks).slice(0, 2);
-    if (!to.length && toSquad(text) && nicks.length) to = [nicks[this.squadPick++ % nicks.length]];
+    // A chosen recipient takes precedence over nicks mentioned in the question itself.
+    const direct = resolveNick(text.match(/^([^\s:]+):\s/)?.[1], nicks);
+    let to = direct ? [direct] : mentioned(text, nicks).slice(0, 2);
+    if (nicks.length && (/^all:\s/i.test(text) || (!to.length && toSquad(text)))) to = [nicks[this.squadPick++ % nicks.length]];
+    if (!to.length) return;
     for (const n of to) {
       this.mentions.set(n, (this.mentions.get(n) ?? 0) + 2);
-      const ask = { from: nick, text: line.text, human: true };
-      if (!this.floor?.address(n, ask)) this.asks.set(n, ask);
+      this.asks.push({ nick: n, ask: { from: nick, text: line.text, human: true } });
     }
-    if (to.length && !this.running) this.answerWhenIdle();
+    this.emit();
+    if (!this.running) this.answerWhenIdle();
   }
 
   /** Subscribe to every channel line of every run (used for the console log). */
@@ -520,7 +526,7 @@ export class Roundtable {
     const who = ask.human ? `${ask.from} (a person in the channel)` : ask.from;
     return `${who} addressed you: "${ask.text}"\nAnswer ${ask.from} directly first, in character, with reply_to=${ask.from}. ${
       closed ? "The debate is closed, so answer with say." : "Use say for an answer, or support, object or concede if they changed or confirmed your stance."
-    } Do not repeat earlier arguments.`;
+    }${ask.human ? " Answer only this person's quoted question now; other questions from people have separate turns." : ""} Do not repeat earlier arguments.`;
   }
 
   /** A short turn for a seat to answer someone, outside its regular turn. */
@@ -529,44 +535,61 @@ export class Roundtable {
     return this.turn(agent, "reply", `${Roundtable.askText(ask, closed)} At most 2 actions, then stop.`);
   }
 
-  /** Answers people's pending questions between phases, one seat at a time. */
+  /** Keep the question queued until the seat actually takes the floor. */
+  private async answerNext(debatePrompt?: string): Promise<void> {
+    const { nick, ask } = this.asks.shift()!;
+    const agent = this.agents.find((a) => a.nick === nick);
+    if (!agent) {
+      this.announce(`${ask.from}: ${nick} is no longer seated. Please ask the current squad.`);
+      this.emit();
+      return;
+    }
+    this.answering = nick;
+    this.emit();
+    try {
+      if (!this.running) await this.idleReply(agent, ask);
+      else if (debatePrompt) await this.turn(agent, "debate", debatePrompt);
+      else await this.reply(agent, ask);
+    } finally {
+      this.answering = undefined;
+      this.emit();
+    }
+  }
+
+  /** Keep the existing one reply per seat per pause, without skipping older questions. */
   private async answerHumans(): Promise<void> {
-    for (const [nick, ask] of [...this.asks]) {
-      if (this.closed) return;
-      this.asks.delete(nick);
-      const agent = this.agents.find((a) => a.nick === nick);
-      if (agent) await this.reply(agent, ask);
+    const answered = new Set<string>();
+    while (!this.closed && this.asks.length && !answered.has(this.asks[0].nick)) {
+      answered.add(this.asks[0].nick);
+      await this.answerNext();
     }
   }
 
   /** Between runs a seat has no session, so it opens one just to answer, then leaves. */
+  private async idleReply(agent: TeamAgent, ask: Ask): Promise<void> {
+    const ledger = this.ledger ??
+      new Ledger({ members: this.cfg.team.map((m) => m.nick), vetoHolders: this.cfg.team.filter((m) => m.veto).map((m) => m.nick), maxItems: this.cfg.debate.maxItems });
+    const context = this.task ? `The squad last debated: ${this.task.title}.${this.summary ? ` Decision: ${this.summary}` : ""}` : "No debate has run at this table yet.";
+    try {
+      await agent.start(this.client, ledger, this.transcript);
+      if (this.closed) return;
+      await agent.turn(
+        "reply",
+        `${context}\n\n${Roundtable.askText(ask, true)} One short say, then stop.\n\nRecent channel:\n${Transcript.render(this.transcript.lines.slice(-15))}${
+          this.ledger ? `\n\nLedger:\n${this.ledger.snapshot()}` : ""
+        }`,
+      );
+    } finally {
+      await agent.stop();
+    }
+  }
+
   private answerWhenIdle(): void {
-    this.idleAnswers = this.idleAnswers
-      .then(async () => {
-        for (const [nick, ask] of [...this.asks]) {
-          if (this.running || this.closed) return;
-          this.asks.delete(nick);
-          const agent = this.agents.find((a) => a.nick === nick);
-          if (!agent) continue;
-          const ledger =
-            this.ledger ??
-            new Ledger({ members: this.cfg.team.map((m) => m.nick), vetoHolders: this.cfg.team.filter((m) => m.veto).map((m) => m.nick), maxItems: this.cfg.debate.maxItems });
-          const context = this.task ? `The squad last debated: ${this.task.title}.${this.summary ? ` Decision: ${this.summary}` : ""}` : "No debate has run at this table yet.";
-          try {
-            await agent.start(this.client, ledger, this.transcript);
-            if (this.running || this.closed) continue;
-            await agent.turn(
-              "reply",
-              `${context}\n\n${Roundtable.askText(ask, true)} One short say, then stop.\n\nRecent channel:\n${Transcript.render(this.transcript.lines.slice(-15))}${
-                this.ledger ? `\n\nLedger:\n${this.ledger.snapshot()}` : ""
-              }`,
-            );
-          } finally {
-            await agent.stop();
-          }
-        }
-      })
-      .catch((err) => console.error(`[${this.table.name}] answering failed: ${(err as Error).message}`));
+    this.idleAnswers = this.idleAnswers.then(async () => {
+      while (!this.running && !this.closed && this.asks.length) {
+        await this.answerNext().catch((err) => console.error(`[${this.table.name}] answering failed: ${(err as Error).message}`));
+      }
+    });
   }
 
   run(task: Task): Promise<RunResult> {
@@ -580,7 +603,6 @@ export class Roundtable {
     this.running = true;
     this.stopRequested = false;
     await this.idleAnswers;
-    this.asks.clear();
     this.mentions.clear();
     this.transcript = new Transcript();
     for (const fn of this.sinks) this.transcript.onLine(fn);
@@ -649,23 +671,21 @@ export class Roundtable {
         const before = ledger.revision;
         // Addressed seats answer in the same round (see Floor), so exchanges go back and forth.
         const floor = new Floor(order.map((a) => a.nick));
-        for (const [nick, ask] of [...this.asks]) if (floor.address(nick, ask)) this.asks.delete(nick);
         this.floor = floor;
         try {
-          for (let t = floor.next(); t && !this.stopRequested && !this.closed; t = floor.next()) {
-            const agent = this.agents.find((a) => a.nick === t!.nick)!;
-            if (t.extra && t.ask) {
-              await this.reply(agent, t.ask);
-              continue;
+          while (!this.stopRequested && !this.closed) {
+            const next = this.asks[0];
+            if (next) floor.address(next.nick, next.ask);
+            const t = floor.next();
+            if (!t) break;
+            const items = ledger.contested().map((i) => i.id).join(", ") || "none";
+            const prompt = `${t.ask ? `${Roundtable.askText(t.ask, false)}\n\n` : ""}Debate round ${round - 1} of ${cfg.debate.maxRounds}. Contested items: ${items}. This is a conversation: answer the teammate whose point you are responding to by nick with reply_to, and ask them a pointed question if you need one answered. Support, object, concede when convinced, or propose a smaller alternative with replaces. Do not repeat arguments. If you have nothing new, call pass.`;
+            if (t.ask?.human) await this.answerNext(t.extra ? undefined : prompt);
+            else {
+              const agent = this.agents.find((a) => a.nick === t.nick)!;
+              if (t.extra && t.ask) await this.reply(agent, t.ask);
+              else await this.turn(agent, "debate", prompt);
             }
-            await this.turn(
-              agent,
-              "debate",
-              `${t.ask ? `${Roundtable.askText(t.ask, false)}\n\n` : ""}Debate round ${round - 1} of ${cfg.debate.maxRounds}. Contested items: ${ledger
-                .contested()
-                .map((i) => i.id)
-                .join(", ") || "none"}. This is a conversation: answer the teammate whose point you are responding to by nick with reply_to, and ask them a pointed question if you need one answered. Support, object, concede when convinced, or propose a smaller alternative with replaces. Do not repeat arguments. If you have nothing new, call pass.`,
-            );
           }
         } finally {
           this.floor = undefined;
@@ -737,7 +757,7 @@ export class Roundtable {
     } finally {
       await Promise.all(this.agents.map((a) => a.stop()));
       this.running = false;
-      if (this.asks.size) this.answerWhenIdle();
+      if (this.asks.length) this.answerWhenIdle();
     }
   }
 

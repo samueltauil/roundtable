@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Floor, mentioned, resolveNick, toSquad } from "../src/dialogue.ts";
+import { addressedSay, Floor, mentioned, resolveNick, toSquad } from "../src/dialogue.ts";
 
 const squad = ["APIBot", "QABot", "PMBot"];
 const order = (f: Floor) => {
@@ -25,6 +25,45 @@ test("reply_to resolves to a known nick only", () => {
   assert.equal(resolveNick("@qabot:", squad), "QABot");
   assert.equal(resolveNick("the QA person", squad), undefined);
   assert.equal(resolveNick(undefined, squad), undefined);
+});
+
+test("say directs only a leading address to another seat and keeps the rest of the message", () => {
+  for (const prefix of ["APIBot:", "apibot,", "@apiBot", "@APIBot:"]) {
+    assert.deepEqual(addressedSay(`${prefix} did @QABot confirm?`, squad, "PMBot"), { to: "APIBot", text: "did @QABot confirm?" });
+  }
+  for (const text of ["Ask @APIBot first.", "APIBot agreed.", "@APIBot2 why?", "Nobody: why?", "PMBot: why?", "APIBot:"]) {
+    assert.deepEqual(addressedSay(text, squad, "PMBot"), { text });
+  }
+});
+
+test("an explicit recipient wins, stripping only a matching prefix", () => {
+  assert.deepEqual(addressedSay("@qabot why?", squad, "PMBot", "QABot"), { to: "QABot", text: "why?" });
+  assert.deepEqual(addressedSay("APIBot: why?", squad, "PMBot", "QABot"), { to: "QABot", text: "APIBot: why?" });
+});
+
+test("peer questions jump ahead of remarks, keeping arrival order among questions", () => {
+  const f = new Floor([...squad, "UIBot"]);
+  f.next();
+  f.address("QABot", { from: "APIBot", text: "Good point." });
+  f.address("UIBot", { from: "APIBot", text: "Which field?" });
+  f.address("PMBot", { from: "APIBot", text: "Who needs it?" });
+  assert.deepEqual(order(f), ["UIBot", "PMBot", "QABot"]);
+});
+
+test("a more urgent prompt replaces the queued remark without spending another turn", () => {
+  const f = new Floor(squad);
+  f.next();
+  f.address("QABot", { from: "APIBot", text: "Agreed." });
+  const question = { from: "APIBot", text: "What happens on retry?" };
+  assert.ok(f.address("QABot", question));
+  assert.ok(!f.address("QABot", { from: "PMBot", text: "Any alternatives?" }));
+  assert.deepEqual(f.next(), { nick: "QABot", ask: question, extra: false });
+  f.address("APIBot", { from: "QABot", text: "Is it safe?" });
+  const human = { from: "alex", text: "Explain that.", human: true };
+  assert.ok(f.address("APIBot", human));
+  assert.deepEqual(f.next(), { nick: "APIBot", ask: human, extra: true });
+  assert.ok(!f.address("APIBot", { from: "QABot", text: "Again?" }));
+  assert.deepEqual(order(f), ["PMBot"]);
 });
 
 test("an addressed seat that has not spoken moves to the front of the round", () => {

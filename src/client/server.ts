@@ -17,6 +17,7 @@ import { addMarketplace, inspectPlugin, installSquad, isPinned, isSquadPlugin, l
 const cfg = loadConfig();
 const HTTP_PORT = Number(process.env.CLIENT_PORT ?? 8080);
 const NICK = process.env.CLIENT_NICK ?? "presenter";
+const MESSAGE_BYTES = 400;
 /** The main table's channel; it always exists. */
 const MAIN_CHANNEL = cfg.irc.channel;
 const MAIN_TABLE = "roundtable";
@@ -200,10 +201,11 @@ irc.connect({
   nick: NICK,
   username: "webclient",
   gecos: "roundtable web client",
+  message_max_length: MESSAGE_BYTES + 9, // Leave room for the CTCP ACTION wrapper on /me.
   auto_reconnect: true,
 });
 
-const page = () => readFileSync(join(ROOT, "src", "client", "index.html"), "utf8");
+const page = () => readFileSync(join(ROOT, "src", "client", "index.html"), "utf8").replace("__MESSAGE_BYTES__", String(MESSAGE_BYTES));
 
 /** Reads an SSE response and hands each `data:` payload to onData. */
 async function readSse(res: Response, onData: (data: string) => void): Promise<void> {
@@ -509,10 +511,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, quer
     }
     if (req.method === "POST" && path === "/api/say") {
       const b = await readJson(req);
-      const text = String(b.text ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 400);
+      const text = String(b.text ?? "").replace(/[\r\n]+/g, " ").trim();
       const c = chan(b.channel ? String(b.channel) : MAIN_CHANNEL);
       if (!c) return json(400, { error: `unknown channel ${String(b.channel)}` });
       if (!text) return json(400, { error: "empty message" });
+      if (Buffer.byteLength(text) > MESSAGE_BYTES) return json(400, { error: `message exceeds ${MESSAGE_BYTES} UTF-8 bytes` });
       if (!connected) return json(400, { error: "not connected to IRC" });
       const action = text.match(/^\/me\s+(.+)/i);
       if (action) irc.action(c.name, action[1]);

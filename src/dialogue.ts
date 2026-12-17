@@ -22,6 +22,15 @@ export function resolveNick(raw: unknown, known: readonly string[]): string | un
   return n ? known.find((k) => k.toLowerCase() === n) : undefined;
 }
 
+/** Accept a direct IRC address in say, but not a passing reference to a teammate. */
+export function addressedSay(text: string, seats: readonly string[], from: string, replyTo?: string): { text: string; to?: string } {
+  const prefix = text.match(/^(@[^\s@:,]+[:,]?|[^\s@:,]+[:,])\s+(.+)$/);
+  const named = prefix && resolveNick(prefix[1], seats);
+  const to = replyTo ?? named;
+  if (!to || to === from) return { text };
+  return { text: prefix && named === to ? prefix[2] : text, to };
+}
+
 /** Seats named in a person's line ("QABot: why?", "what does @APIBot think"), in order of appearance. */
 export function mentioned(text: string, nicks: readonly string[]): string[] {
   return nicks
@@ -36,6 +45,10 @@ export function toSquad(text: string): boolean {
   return /^\s*@?(all|everyone|everybody|squad|team|folks|bots|y'?all)\b\s*[:,]/i.test(text) || /(^|[^\w.@])@(all|everyone|squad|team)\b(?![.@\w])/i.test(text);
 }
 
+function priority(ask: Ask): number {
+  return ask.human ? 2 : ask.text.includes("?") ? 1 : 0;
+}
+
 /**
  * The speaking order for one debate round. Everyone gets one regular turn. A seat that is addressed moves
  * to the front; if it already spoke, it gets one short extra turn to answer (`maxExtra` per round), so
@@ -44,7 +57,7 @@ export function toSquad(text: string): boolean {
  */
 export class Floor {
   private readonly upcoming: string[];
-  private readonly urgent: FloorTurn[] = [];
+  private readonly urgent: (FloorTurn & { ask: Ask })[] = [];
   private readonly spoken = new Set<string>();
   private readonly extras = new Map<string, number>();
 
@@ -52,18 +65,23 @@ export class Floor {
     this.upcoming = [...order];
   }
 
-  /** Schedules `to` to answer. Returns false when it can't (self, unknown, already queued, or out of replies). */
+  /** One slot per seat: a question can replace a remark, and a person takes precedence over both. */
   address(to: string, ask: Ask): boolean {
-    if (to === ask.from || this.urgent.some((t) => t.nick === to)) return false;
-    const i = this.upcoming.indexOf(to);
-    const extra = i < 0;
-    if (i >= 0) this.upcoming.splice(i, 1);
-    else if (!this.spoken.has(to) || (this.extras.get(to) ?? 0) >= this.maxExtra + (ask.human ? 1 : 0)) return false;
-    const turn: FloorTurn = { nick: to, ask, extra };
-    if (ask.human) {
-      const after = this.urgent.findIndex((t) => !t.ask?.human);
-      this.urgent.splice(after < 0 ? this.urgent.length : after, 0, turn);
-    } else this.urgent.push(turn);
+    if (to === ask.from) return false;
+    const queued = this.urgent.findIndex((t) => t.nick === to);
+    const extra = this.spoken.has(to);
+    if (queued >= 0) {
+      if (priority(this.urgent[queued].ask) >= priority(ask)) return false;
+      this.urgent.splice(queued, 1);
+    } else if (extra) {
+      if ((this.extras.get(to) ?? 0) >= this.maxExtra + (ask.human ? 1 : 0)) return false;
+    } else {
+      const i = this.upcoming.indexOf(to);
+      if (i < 0) return false;
+      this.upcoming.splice(i, 1);
+    }
+    const after = this.urgent.findIndex((t) => priority(t.ask) < priority(ask));
+    this.urgent.splice(after < 0 ? this.urgent.length : after, 0, { nick: to, ask, extra });
     return true;
   }
 

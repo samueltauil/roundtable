@@ -42,7 +42,11 @@ When the spec phase starts, the board switches to **Spec**, and the debate stays
 
 Each message is tagged with its action (proposes, for, against, veto, changed mind, vote, requirement, scenario, edge case, question). Item and requirement IDs are clickable and jump to their card, and the decision is highlighted. A line that answers someone (`QABot: ...` on IRC) shows **↩ replying to QABot**; click it to jump to and highlight the message it answers.
 
-Type into the message box to talk to the squad (`/me` works). Start a line with a bot's nick (`QABot: what would make you drop that?`) and that bot answers you in character; `all:` asks the squad, and one seat answers. The header buttons cover the common actions:
+Choose **Ask a seat** to insert a nick (`QABot: what would make you drop that?`) or **Ask the squad** to insert `all:` and let one seat answer. Type your question and press **Send**. You can also type the prefix yourself. No `!task` is needed. Plain chat adds context during a debate without requesting a reply; `/me` works too.
+
+The line above the controls shows who's answering and who's queued, including repeated questions for the same seat. The counter includes the prefix and measures UTF-8 bytes (some characters use more than one). Over 400 bytes, shorten the message before sending. If sending fails, the draft stays in that table's message box.
+
+The header buttons cover the common actions:
 
 - **New task** starts from an idea or a GitHub issue.
 - **Stop debate and vote** sends `!stop`.
